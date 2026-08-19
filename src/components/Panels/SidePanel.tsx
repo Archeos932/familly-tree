@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useTreeStore } from "../../store/treeStore";
+import { useTreeStore, getAncestorIds } from "../../store/treeStore";
 import { AddParentsDialog } from "../Dialogs/AddParentsDialog";
 import { AddSiblingDialog } from "../Dialogs/AddSiblingDialog";
 import { AddSpouseDialog } from "../Dialogs/AddSpouseDialog";
@@ -8,7 +8,15 @@ import { ConfirmDialog } from "../Dialogs/ConfirmDialog";
 import { PersonRefPicker } from "../Dialogs/PersonRefPicker";
 import type { PersonRef } from "../../store/treeStore";
 
-type DialogKind = "parents" | "sibling" | "spouse" | "child" | "deletePerson" | "deleteUnion" | null;
+type DialogKind =
+  | "parents"
+  | "sibling"
+  | "spouse"
+  | "child"
+  | "deletePerson"
+  | "deleteUnion"
+  | "confirmAncestorsDeceased"
+  | null;
 
 export function SidePanel({ onClose }: { onClose: () => void }) {
   const doc = useTreeStore((s) => s.doc);
@@ -16,6 +24,7 @@ export function SidePanel({ onClose }: { onClose: () => void }) {
   const setSelected = useTreeStore((s) => s.setSelected);
   const updatePerson = useTreeStore((s) => s.updatePerson);
   const deletePerson = useTreeStore((s) => s.deletePerson);
+  const markAncestorsDeceased = useTreeStore((s) => s.markAncestorsDeceased);
   const updateUnion = useTreeStore((s) => s.updateUnion);
   const deleteUnion = useTreeStore((s) => s.deleteUnion);
   const attachPartnerToUnion = useTreeStore((s) => s.attachPartnerToUnion);
@@ -87,7 +96,13 @@ export function SidePanel({ onClose }: { onClose: () => void }) {
             <input
               type="checkbox"
               checked={!person.vivant}
-              onChange={(e) => updatePerson(person.id, { vivant: !e.target.checked })}
+              onChange={(e) => {
+                const nowDeceased = e.target.checked;
+                updatePerson(person.id, { vivant: !nowDeceased });
+                if (nowDeceased && getAncestorIds(doc, person.id).length > 0) {
+                  setOpenDialog("confirmAncestorsDeceased");
+                }
+              }}
             />
             Décédé(e)
           </label>
@@ -166,6 +181,18 @@ export function SidePanel({ onClose }: { onClose: () => void }) {
               deletePerson(person.id);
               setSelected(null);
             }}
+            onClose={() => setOpenDialog(null)}
+          />
+        )}
+        {openDialog === "confirmAncestorsDeceased" && (
+          <ConfirmDialog
+            title="Marquer les ancêtres comme décédés"
+            message={`${person.prénom} vient d'être marqué·e décédé·e. Marquer aussi les ${
+              getAncestorIds(doc, person.id).length
+            } ancêtre(s) connu(s) (parents, grands-parents… et leurs conjoint·e·s) comme décédé·e·s ?`}
+            confirmLabel="Oui, marquer les ancêtres"
+            danger={false}
+            onConfirm={() => markAncestorsDeceased(person.id)}
             onClose={() => setOpenDialog(null)}
           />
         )}

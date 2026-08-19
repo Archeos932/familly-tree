@@ -128,7 +128,7 @@ export function buildOrdering(
   gens: GenerationResult,
   virtualNodes: VirtualNodeInfo[],
   hopEdges: HopEdge[],
-  iterations = 4
+  iterations = 6
 ): OrderingResult {
   const unionsById = new Map(graph.unions.map((u) => [u.id, u]));
   const personsById = new Map(graph.persons.map((p) => [p.id, p]));
@@ -348,6 +348,24 @@ export function buildOrdering(
     applySiblingContiguity(row);
   }
 
+  // Le barycentre (moyenne) n'est pas garanti de converger de façon
+  // monotone : une itération peut ponctuellement AUGMENTER le nombre réel
+  // de croisements avant qu'une itération suivante ne rattrape la
+  // situation. Comme la qualité visuelle (zéro croisement) prime sur tout
+  // le reste — quitte à ce que l'arbre soit plus large/plus haut — on
+  // mesure le nombre EXACT de croisements après chaque passe et on garde
+  // en mémoire le meilleur agencement rencontré, plutôt que de faire
+  // confiance à la toute dernière itération.
+  let bestCrossings = Infinity;
+  let bestSnapshot = snapshotOrder(rows);
+  function checkpoint() {
+    const c = countTotalCrossings(rows, incoming);
+    if (c < bestCrossings) {
+      bestCrossings = c;
+      bestSnapshot = snapshotOrder(rows);
+    }
+  }
+
   for (let iter = 0; iter < iterations; iter++) {
     for (let r = 1; r < rows.length; r++) {
       sweep(r, indexMap(rows[r - 1]), incoming);
@@ -355,20 +373,67 @@ export function buildOrdering(
     for (let r = rows.length - 2; r >= 0; r--) {
       sweep(r, indexMap(rows[r + 1]), outgoing);
     }
+    checkpoint();
   }
 
-  // Le barycentre peut rester bloqué sur un croisement local (deux blocs à
-  // barycentre quasi identique mais dont l'échange réduirait le nombre
-  // réel de croisements). On affine donc avec une passe de "transposition"
-  // (heuristique classique de Sugiyama) : on essaie d'échanger chaque paire
-  // de blocs adjacents et on ne garde l'échange que s'il diminue
-  // strictement le nombre de croisements comptés exactement (vers la
-  // rangée du dessus ET celle du dessous). On échange des "super-unités"
-  // (une fratrie contiguë comptant comme un seul bloc) pour ne jamais
-  // briser la contrainte de contiguïté de la fratrie.
+  // Le barycentre peut aussi rester bloqué sur un croisement local (deux
+  // blocs à barycentre quasi identique mais dont l'échange réduirait le
+  // nombre réel de croisements). On affine donc avec une passe de
+  // "transposition" (heuristique classique de Sugiyama) : on essaie
+  // d'échanger chaque paire de blocs adjacents et on ne garde l'échange
+  // que s'il diminue strictement le nombre de croisements comptés
+  // exactement (vers la rangée du dessus ET celle du dessous). On échange
+  // des "super-unités" (une fratrie contiguë comptant comme un seul bloc)
+  // pour ne jamais briser la contrainte de contiguïté de la fratrie. Cette
+  // passe est monotone (elle ne peut que faire baisser le total), donc on
+  // vérifie une dernière fois après coup.
   transposeRefine(rows, incoming, outgoing);
+  checkpoint();
+
+  restoreOrder(rows, blocksById, bestSnapshot);
 
   return { rows, blockOfNode };
+}
+
+/** Copie l'ordre courant des blocs de chaque rangée (juste leurs ids), pour
+ * pouvoir y revenir si une passe ultérieure s'avère pire. */
+function snapshotOrder(rows: RowBlock[][]): string[][] {
+  return rows.map((row) => row.map((b) => b.id));
+}
+
+function restoreOrder(
+  rows: RowBlock[][],
+  blocksById: Map<string, RowBlock>,
+  snapshot: string[][]
+) {
+  for (let r = 0; r < rows.length; r++) {
+    rows[r] = snapshot[r].map((id) => blocksById.get(id)!);
+  }
+}
+
+/** Nombre total de croisements entre arêtes (au niveau bloc) sur
+ * l'ensemble des paires de rangées adjacentes, pour l'agencement courant. */
+function countTotalCrossings(rows: RowBlock[][], incoming: Map<string, string[]>): number {
+  let total = 0;
+  for (let r = 1; r < rows.length; r++) {
+    const upIndex = new Map<string, number>();
+    rows[r - 1].forEach((b, i) => upIndex.set(b.id, i));
+    const edges: [number, number][] = [];
+    rows[r].forEach((b, downPos) => {
+      for (const upId of incoming.get(b.id) ?? []) {
+        const upPos = upIndex.get(upId);
+        if (upPos !== undefined) edges.push([upPos, downPos]);
+      }
+    });
+    for (let i = 0; i < edges.length; i++) {
+      for (let j = i + 1; j < edges.length; j++) {
+        const [ua, da] = edges[i];
+        const [ub, db] = edges[j];
+        if ((ua - ub) * (da - db) < 0) total++;
+      }
+    }
+  }
+  return total;
 }
 
 /** Regroupe les blocs consécutifs d'une même fratrie (même
@@ -429,7 +494,7 @@ function transposeRefine(
   rows: RowBlock[][],
   incoming: Map<string, string[]>,
   outgoing: Map<string, string[]>,
-  maxPasses = 8
+  maxPasses = 16
 ) {
   for (let pass = 0; pass < maxPasses; pass++) {
     let improved = false;

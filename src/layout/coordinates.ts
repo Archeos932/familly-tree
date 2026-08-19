@@ -18,7 +18,7 @@ const DEFAULTS = {
   intraBlockSpacing: 22,
   rowHeight: 160,
   unionNodeSize: 22,
-  barycenterIterations: 4,
+  barycenterIterations: 6,
 } satisfies Partial<LayoutOptions>;
 
 export interface CoordinatesResult {

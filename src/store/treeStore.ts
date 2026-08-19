@@ -108,6 +108,9 @@ export interface TreeState {
   addRootPerson: (props: NewPersonInput) => string;
   updatePerson: (id: string, patch: Partial<Person>) => void;
   deletePerson: (id: string) => void;
+  /** Marque décédé·e·s tous les ancêtres connus d'une personne (parents,
+   * grands-parents… et leurs conjoint·e·s à chaque génération). */
+  markAncestorsDeceased: (personId: string) => void;
   setCustomField: (personId: string, champ: ChampPersonnalise) => void;
   removeCustomField: (personId: string, clé: string) => void;
 
@@ -238,6 +241,35 @@ function cleanupOrphanUnions(draft: TreeDoc) {
   }
 }
 
+/** Remonte tout l'arbre des ancêtres connus d'une personne : ses parents,
+ * grands-parents… et le/la partenaire de chacun à chaque génération (pas
+ * seulement la lignée de sang). Jamais de boucle infinie, même en cas de
+ * mariage consanguin (ensemble `seen`). N'inclut jamais la personne de
+ * départ elle-même. */
+export function getAncestorIds(
+  doc: Pick<TreeDoc, "persons" | "unions">,
+  personId: string
+): string[] {
+  const result = new Set<string>();
+  const seen = new Set<string>([personId]);
+  const queue = [personId];
+  while (queue.length > 0) {
+    const pid = queue.shift()!;
+    const person = doc.persons[pid];
+    if (!person?.unionParentale) continue;
+    const union = doc.unions[person.unionParentale];
+    if (!union) continue;
+    for (const partnerId of union.partenaires) {
+      result.add(partnerId);
+      if (!seen.has(partnerId)) {
+        seen.add(partnerId);
+        queue.push(partnerId);
+      }
+    }
+  }
+  return [...result];
+}
+
 export const useTreeStore = create<TreeState>((set, get) => ({
   doc: emptyDoc(),
   past: [],
@@ -353,6 +385,15 @@ export const useTreeStore = create<TreeState>((set, get) => ({
       }
       delete draft.persons[id];
       cleanupOrphanUnions(draft);
+    });
+  },
+
+  markAncestorsDeceased: (personId) => {
+    get().mutate((draft) => {
+      for (const id of getAncestorIds(draft, personId)) {
+        const p = draft.persons[id];
+        if (p) p.vivant = false;
+      }
     });
   },
 
