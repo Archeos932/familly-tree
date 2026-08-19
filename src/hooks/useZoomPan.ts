@@ -1,0 +1,124 @@
+import { useCallback, useRef, useState } from "react";
+
+export interface ViewTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+const MIN_SCALE = 0.05;
+const MAX_SCALE = 3;
+
+export function useZoomPan(initial: ViewTransform = { x: 0, y: 0, scale: 1 }) {
+  const [view, setView] = useState<ViewTransform>(initial);
+  const dragging = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    pointerId: number;
+  } | null>(null);
+  const pinch = useRef<{ dist: number; scale: number } | null>(null);
+
+  const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+  const onWheel = useCallback((e: React.WheelEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    setView((v) => {
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      const newScale = clampScale(v.scale * factor);
+      const worldX = (cx - v.x) / v.scale;
+      const worldY = (cy - v.y) / v.scale;
+      return {
+        scale: newScale,
+        x: cx - worldX * newScale,
+        y: cy - worldY * newScale,
+      };
+    });
+  }, []);
+
+  const onPointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    dragging.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: view.x,
+      origY: view.y,
+      pointerId: e.pointerId,
+    };
+  }, [view.x, view.y]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragging.current || dragging.current.pointerId !== e.pointerId) return;
+    const dx = e.clientX - dragging.current.startX;
+    const dy = e.clientY - dragging.current.startY;
+    setView((v) => ({ ...v, x: dragging.current!.origX + dx, y: dragging.current!.origY + dy }));
+  }, []);
+
+  const onPointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragging.current?.pointerId === e.pointerId) dragging.current = null;
+  }, []);
+
+  const onTouchStart = useCallback((e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 2) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      pinch.current = { dist, scale: view.scale };
+    }
+  }, [view.scale]);
+
+  const onTouchMove = useCallback((e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 2 && pinch.current) {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const ratio = dist / (pinch.current.dist || 1);
+      setView((v) => ({ ...v, scale: clampScale(pinch.current!.scale * ratio) }));
+    }
+  }, []);
+
+  const onTouchEnd = useCallback(() => {
+    pinch.current = null;
+  }, []);
+
+  const zoomBy = useCallback((factor: number, center?: { x: number; y: number }) => {
+    setView((v) => {
+      const newScale = clampScale(v.scale * factor);
+      const cx = center?.x ?? 0;
+      const cy = center?.y ?? 0;
+      const worldX = (cx - v.x) / v.scale;
+      const worldY = (cy - v.y) / v.scale;
+      return { scale: newScale, x: cx - worldX * newScale, y: cy - worldY * newScale };
+    });
+  }, []);
+
+  const zoomToFit = useCallback(
+    (bounds: { minX: number; minY: number; width: number; height: number }, viewportW: number, viewportH: number, padding = 60) => {
+      if (bounds.width <= 0 || bounds.height <= 0 || viewportW <= 0 || viewportH <= 0) return;
+      const scale = clampScale(
+        Math.min((viewportW - padding * 2) / bounds.width, (viewportH - padding * 2) / bounds.height)
+      );
+      const x = viewportW / 2 - (bounds.minX + bounds.width / 2) * scale;
+      const y = viewportH / 2 - (bounds.minY + bounds.height / 2) * scale;
+      setView({ x, y, scale });
+    },
+    []
+  );
+
+  return {
+    view,
+    setView,
+    onWheel,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onTouchStart,
+    onTouchMove,
+    onTouchEnd,
+    zoomBy,
+    zoomToFit,
+  };
+}

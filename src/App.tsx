@@ -1,0 +1,323 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTreeStore, docToGeneFile } from "./store/treeStore";
+import type { GeneFile } from "./types/model";
+import { Canvas } from "./components/Canvas/Canvas";
+import { SidePanel } from "./components/Panels/SidePanel";
+import { SearchBar } from "./components/Panels/SearchBar";
+import { HomeScreen } from "./components/Home/HomeScreen";
+import { useTreeLayout } from "./hooks/useTreeLayout";
+import {
+  buildAscendanceGraph,
+  buildDescendanceGraph,
+  buildFullGraph,
+} from "./layout/subgraph";
+import { saveProjectSnapshot } from "./persistence/indexeddb";
+import { downloadGeneFile } from "./persistence/gene";
+import { exportGedcom, importGedcom } from "./persistence/gedcom";
+import { parseGeneFile } from "./persistence/gene";
+import { saveGeneFile, hasFileSystemAccess } from "./persistence/fileSystemAccess";
+import { exportPngFile, exportSvgFile } from "./persistence/exportImage";
+import { newId } from "./utils/id";
+
+export default function App() {
+  const doc = useTreeStore((s) => s.doc);
+  const selectedPersonId = useTreeStore((s) => s.selectedPersonId);
+  const setSelected = useTreeStore((s) => s.setSelected);
+  const viewMode = useTreeStore((s) => s.viewMode);
+  const setViewMode = useTreeStore((s) => s.setViewMode);
+  const focalPersonId = useTreeStore((s) => s.focalPersonId);
+  const setFocalPerson = useTreeStore((s) => s.setFocalPerson);
+  const theme = useTreeStore((s) => s.theme);
+  const setTheme = useTreeStore((s) => s.setTheme);
+  const undo = useTreeStore((s) => s.undo);
+  const redo = useTreeStore((s) => s.redo);
+  const canUndo = useTreeStore((s) => s.canUndo());
+  const canRedo = useTreeStore((s) => s.canRedo());
+  const addRootPerson = useTreeStore((s) => s.addRootPerson);
+  const newTree = useTreeStore((s) => s.newTree);
+  const loadGeneFile = useTreeStore((s) => s.loadGeneFile);
+  const fileName = useTreeStore((s) => s.fileName);
+  const dirty = useTreeStore((s) => s.dirty);
+  const markSaved = useTreeStore((s) => s.markSaved);
+
+  const [screen, setScreen] = useState<"home" | "editor">("home");
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; token: number } | null>(null);
+  const [zoomToFitToken, setZoomToFitToken] = useState(0);
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
+  const [dragOverPage, setDragOverPage] = useState(false);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  const graph = useMemo(() => {
+    if (viewMode === "ascendance" && focalPersonId) {
+      return buildAscendanceGraph(doc, focalPersonId);
+    }
+    if (viewMode === "descendance" && focalPersonId) {
+      return buildDescendanceGraph(doc, focalPersonId);
+    }
+    return buildFullGraph(doc);
+  }, [doc, viewMode, focalPersonId]);
+
+  const { layout } = useTreeLayout(graph);
+
+  // autosauvegarde IndexedDB
+  useEffect(() => {
+    if (screen !== "editor" || !projectId) return;
+    const t = setTimeout(() => {
+      saveProjectSnapshot(projectId, docToGeneFile(doc));
+    }, 800);
+    return () => clearTimeout(t);
+  }, [doc, projectId, screen]);
+
+  const openProject = useCallback((gene: GeneFile, id: string, name: string | null) => {
+    loadGeneFile(gene, name);
+    setProjectId(id);
+    setScreen("editor");
+    setTimeout(() => setZoomToFitToken((t) => t + 1), 100);
+  }, [loadGeneFile]);
+
+  const startNewTree = useCallback((titre: string) => {
+    newTree(titre);
+    setProjectId(newId("project"));
+    setScreen("editor");
+  }, [newTree]);
+
+  const handleSave = useCallback(async () => {
+    const gene = docToGeneFile(doc);
+    const result = await saveGeneFile(gene, fileName ?? doc.meta.titre);
+    markSaved(result === "picker" ? (fileName ?? doc.meta.titre) : fileName);
+  }, [doc, fileName, markSaved]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const meta = e.ctrlKey || e.metaKey;
+      if (!meta) return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((e.key.toLowerCase() === "z" && e.shiftKey) || e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+      } else if (e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleSave();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [undo, redo, handleSave]);
+
+  async function handleDropFile(file: File) {
+    const text = await file.text();
+    const isGedcom = /\.ged$/i.test(file.name) || /^0 HEAD/m.test(text);
+    const gene = isGedcom ? importGedcom(text) : parseGeneFile(text);
+    openProject(gene, newId("project"), isGedcom ? null : file.name);
+  }
+
+  useEffect(() => {
+    function onDragOver(e: DragEvent) {
+      if (e.dataTransfer?.types.includes("Files")) {
+        e.preventDefault();
+        setDragOverPage(true);
+      }
+    }
+    function onDrop(e: DragEvent) {
+      if (e.dataTransfer?.files?.[0]) {
+        e.preventDefault();
+        setDragOverPage(false);
+        handleDropFile(e.dataTransfer.files[0]);
+      }
+    }
+    function onDragLeave() {
+      setDragOverPage(false);
+    }
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragleave", onDragLeave);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragleave", onDragLeave);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleFocusPerson(id: string) {
+    setSelected(id);
+    setFocusRequest({ id, token: Date.now() });
+    setHighlightedIds(new Set([id]));
+    setTimeout(() => setHighlightedIds(new Set()), 2500);
+  }
+
+  function handleCreateRoot() {
+    const id = addRootPerson({ prénom: "Nouvelle", nom: "Personne" });
+    handleFocusPerson(id);
+  }
+
+  function exportBounds() {
+    if (!layout) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of layout.nodes) {
+      minX = Math.min(minX, n.x - n.width / 2);
+      maxX = Math.max(maxX, n.x + n.width / 2);
+      minY = Math.min(minY, n.y - n.height / 2);
+      maxY = Math.max(maxY, n.y + n.height / 2);
+    }
+    return { minX, minY, width: maxX - minX, height: maxY - minY };
+  }
+
+  if (screen === "home") {
+    return <HomeScreen onOpen={openProject} onNew={startNewTree} />;
+  }
+
+  const canAscDesc = !!selectedPersonId || !!focalPersonId;
+
+  return (
+    <div className="app-shell">
+      <div className="toolbar" role="toolbar" aria-label="Outils">
+        <button className="btn" onClick={() => setScreen("home")}>← Accueil</button>
+        <strong style={{ fontSize: 13, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {doc.meta.titre}{dirty ? " •" : ""}
+        </strong>
+
+        <div className="toolbar-group">
+          <button className="btn" onClick={undo} disabled={!canUndo} aria-label="Annuler">↶ Annuler</button>
+          <button className="btn" onClick={redo} disabled={!canRedo} aria-label="Rétablir">↷ Rétablir</button>
+        </div>
+
+        <div className="toolbar-group" role="radiogroup" aria-label="Vue">
+          <button
+            className="btn"
+            aria-pressed={viewMode === "arbre"}
+            style={viewMode === "arbre" ? { borderColor: "var(--accent)" } : undefined}
+            onClick={() => setViewMode("arbre")}
+          >
+            Arbre complet
+          </button>
+          <button
+            className="btn"
+            aria-pressed={viewMode === "ascendance"}
+            disabled={!canAscDesc}
+            style={viewMode === "ascendance" ? { borderColor: "var(--accent)" } : undefined}
+            onClick={() => {
+              if (selectedPersonId) setFocalPerson(selectedPersonId);
+              setViewMode("ascendance");
+            }}
+          >
+            Ascendance
+          </button>
+          <button
+            className="btn"
+            aria-pressed={viewMode === "descendance"}
+            disabled={!canAscDesc}
+            style={viewMode === "descendance" ? { borderColor: "var(--accent)" } : undefined}
+            onClick={() => {
+              if (selectedPersonId) setFocalPerson(selectedPersonId);
+              setViewMode("descendance");
+            }}
+          >
+            Descendance
+          </button>
+        </div>
+
+        <SearchBar onFocusPerson={handleFocusPerson} />
+
+        <button className="btn" onClick={() => setZoomToFitToken((t) => t + 1)}>Ajuster la vue</button>
+
+        <div className="toolbar-spacer" />
+
+        <button
+          className="btn"
+          onClick={() => setTheme(theme === "clair" ? "sombre" : "clair")}
+          aria-label="Changer de thème"
+        >
+          {theme === "clair" ? "🌙" : "☀️"}
+        </button>
+
+        <button className="btn btn-primary" onClick={handleSave}>
+          {hasFileSystemAccess() ? "Enregistrer (Ctrl+S)" : "Télécharger .gene"}
+        </button>
+
+        <div style={{ position: "relative" }}>
+          <button className="btn" onClick={() => setExportMenuOpen((v) => !v)}>
+            Exporter ▾
+          </button>
+          {exportMenuOpen && (
+            <div className="search-results" style={{ right: 0, left: "auto", width: 220 }}>
+              <button onClick={() => { downloadGeneFile(docToGeneFile(doc), doc.meta.titre); setExportMenuOpen(false); }}>
+                Fichier .gene
+              </button>
+              <button
+                onClick={() => {
+                  const gedcom = exportGedcom(docToGeneFile(doc));
+                  const blob = new Blob([gedcom], { type: "text/plain" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${doc.meta.titre}.ged`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  setExportMenuOpen(false);
+                }}
+              >
+                GEDCOM (.ged)
+              </button>
+              <button
+                onClick={() => {
+                  const bounds = exportBounds();
+                  if (bounds && svgRef.current) exportSvgFile(svgRef.current, bounds, doc.meta.titre);
+                  setExportMenuOpen(false);
+                }}
+              >
+                Image SVG
+              </button>
+              <button
+                onClick={() => {
+                  const bounds = exportBounds();
+                  if (bounds && svgRef.current) exportPngFile(svgRef.current, bounds, doc.meta.titre);
+                  setExportMenuOpen(false);
+                }}
+              >
+                Image PNG
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="main-area">
+        <Canvas
+          layout={layout}
+          doc={doc}
+          selectedId={selectedPersonId}
+          highlightedIds={highlightedIds}
+          onSelect={setSelected}
+          onOpenDetails={setSelected}
+          onCreateRoot={handleCreateRoot}
+          focusRequest={focusRequest}
+          zoomToFitToken={zoomToFitToken}
+          svgRef={svgRef}
+        />
+        {selectedPersonId && <SidePanel onClose={() => setSelected(null)} />}
+      </div>
+
+      {dragOverPage && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(58,90,156,0.15)",
+            border: "3px dashed var(--accent)",
+            zIndex: 100,
+            pointerEvents: "none",
+          }}
+        />
+      )}
+    </div>
+  );
+}
