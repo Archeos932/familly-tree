@@ -16,7 +16,7 @@ interface NodeBox {
 const DEFAULTS = {
   blockSpacing: 56,
   intraBlockSpacing: 22,
-  rowHeight: 160,
+  rowHeight: 210,
   unionNodeSize: 22,
   barycenterIterations: 6,
 } satisfies Partial<LayoutOptions>;
@@ -208,16 +208,35 @@ export function computeCoordinates(
     return xs.reduce((a, c) => a + c, 0) / xs.length;
   }
 
+  // Un bloc dont un membre s'est marié "en dehors" (mariage croisé entre
+  // deux familles, cousins…) a deux tirages différents vers la rangée du
+  // dessus : celui de ses propres parents, et celui des parents de son/sa
+  // conjoint·e. Les traiter à poids égal éloignerait systématiquement le
+  // bloc de sa fratrie d'origine. On privilégie donc le lien vers
+  // `primaryParentUnionId` (celui qui définit son groupe de fratrie) — le
+  // lien vers la belle-famille reste pris en compte, mais pèse moins ; il
+  // devra simplement voyager un peu plus loin pour rejoindre son union,
+  // ce qui est préférable à décrocher toute la fratrie de ses parents.
+  const PRIMARY_PARENT_WEIGHT = 8;
+  function weightedUpTarget(block: RowBlock): number | undefined {
+    const weighted: { x: number; w: number }[] = [];
+    for (const id of block.order) {
+      const ups = upNeighbors.get(id) ?? [];
+      const x = avgX(ups);
+      if (x === undefined) continue;
+      const isPrimary =
+        !!block.primaryParentUnionId && ups.includes(block.primaryParentUnionId);
+      weighted.push({ x, w: isPrimary ? PRIMARY_PARENT_WEIGHT : 1 });
+    }
+    if (weighted.length === 0) return undefined;
+    const totalW = weighted.reduce((a, c) => a + c.w, 0);
+    return weighted.reduce((a, c) => a + c.x * c.w, 0) / totalW;
+  }
+
   for (let iter = 0; iter < iterations; iter++) {
     for (let r = 1; r < ordering.rows.length; r++) {
       const row = ordering.rows[r];
-      resolveRowWithClusters(row, (block) => {
-        const memberTargets = block.order
-          .map((id) => avgX(upNeighbors.get(id) ?? []))
-          .filter((v): v is number => v !== undefined);
-        if (memberTargets.length === 0) return undefined;
-        return memberTargets.reduce((a, c) => a + c, 0) / memberTargets.length;
-      });
+      resolveRowWithClusters(row, weightedUpTarget);
     }
     for (let r = ordering.rows.length - 2; r >= 0; r--) {
       const row = ordering.rows[r];
@@ -259,13 +278,7 @@ export function computeCoordinates(
   for (let r = 0; r < ordering.rows.length; r++) {
     const row = ordering.rows[r];
     if (r > 0) {
-      resolveRowWithClusters(row, (block) => {
-        const memberTargets = block.order
-          .map((id) => avgX(upNeighbors.get(id) ?? []))
-          .filter((v): v is number => v !== undefined);
-        if (memberTargets.length === 0) return undefined;
-        return memberTargets.reduce((a, c) => a + c, 0) / memberTargets.length;
-      });
+      resolveRowWithClusters(row, weightedUpTarget);
     }
     recenterUnionsInRow(row);
   }

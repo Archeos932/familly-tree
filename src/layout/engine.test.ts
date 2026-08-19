@@ -645,4 +645,34 @@ describe("computeLayout - ordre gauche/droite déterministe (pas d'id aléatoire
     expect(pere.x).toBeLessThan(mere.x);
     assertNoOverlap(result);
   });
+
+  it("garde une branche proche de ses propres parents malgré un mariage croisé avec une autre famille (cousins)", () => {
+    // Deux familles indépendantes ; l'un des enfants de chaque famille se
+    // marient entre eux (cousins). Le bloc marié a donc un tirage vers ses
+    // propres parents ET vers la belle-famille : il doit rester du côté de
+    // ses propres parents plutôt que de dériver à mi-chemin des deux.
+    const graph: TreeGraph = {
+      persons: [
+        person("a1"), person("a2"),
+        person("b1"), person("b2"),
+        person("enfantA", { dateNaissance: "1987-01-01" }),
+        person("frereA", { dateNaissance: "1989-01-01" }),
+        person("enfantB", { dateNaissance: "1988-01-01" }),
+      ],
+      unions: [
+        union("uA", ["a1", "a2"], ["enfantA", "frereA"]),
+        union("uB", ["b1", "b2"], ["enfantB"]),
+        union("uCousins", ["enfantA", "enfantB"]),
+      ],
+    };
+    const result = layout(graph);
+    const x = (id: string) => result.nodes.find((n) => n.id === id)!.x;
+    // enfantA doit rester nettement plus proche de ses propres parents
+    // (uA) que de la famille de son/sa conjoint·e (uB) — quitte à ce que
+    // le lien du mariage (uCousins) doive voyager davantage.
+    const distToOwnParents = Math.abs(x("enfantA") - x("uA"));
+    const distToInLaws = Math.abs(x("enfantA") - x("uB"));
+    expect(distToOwnParents).toBeLessThan(distToInLaws);
+    assertNoOverlap(result);
+  });
 });
