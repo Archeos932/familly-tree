@@ -7,6 +7,7 @@ import { SearchBar } from "./components/Panels/SearchBar";
 import { Timeline } from "./components/Panels/Timeline";
 import { StatsDashboard } from "./components/Panels/StatsDashboard";
 import { Settings } from "./components/Panels/Settings";
+import { MapView } from "./components/Panels/MapView";
 import { HomeScreen } from "./components/Home/HomeScreen";
 import { useTreeLayout } from "./hooks/useTreeLayout";
 import {
@@ -53,6 +54,7 @@ export default function App() {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [highlightedPath, setHighlightedPath] = useState<KinshipPath | null>(null);
   const [reorganizeMessage, setReorganizeMessage] = useState<string | null>(null);
   const reorganizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -312,6 +314,7 @@ export default function App() {
 
         <button className="btn" onClick={() => setTimelineOpen(true)}>🕰 Frise chronologique</button>
         <button className="btn" onClick={() => setStatsOpen(true)}>📊 Statistiques</button>
+        <button className="btn" onClick={() => setMapOpen(true)}>🗺 Carte</button>
         <button className="btn" onClick={() => setSettingsOpen(true)}>⚙ Paramètres</button>
 
         <div className="toolbar-spacer" />
@@ -419,6 +422,7 @@ export default function App() {
         />
       )}
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {mapOpen && <MapView doc={doc} onClose={() => setMapOpen(false)} onFocus={handleFocusPerson} />}
 
       {dragOverPage && (
         <div

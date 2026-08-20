@@ -7,6 +7,11 @@ export interface TopEntry {
   count: number;
 }
 
+/** En dessous de cette taille d'échantillon, une moyenne (ex. longévité)
+ * n'est plus vraiment représentative — l'UI l'affiche avec un
+ * avertissement plutôt que comme un chiffre fiable. */
+export const MIN_MEANINGFUL_SAMPLE = 3;
+
 export interface TreeStats {
   personCount: number;
   unionCount: number;

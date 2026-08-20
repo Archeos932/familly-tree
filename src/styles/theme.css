@@ -22,6 +22,7 @@
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
   --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.1), 0 6px 18px rgba(0, 0, 0, 0.1);
   --danger: #b23a3a;
+  --warning: #9a6b12;
   --focus-ring: #3a5a9c;
   --radius: 10px;
   color-scheme: light;
@@ -51,6 +52,7 @@
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.35);
   --card-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.45), 0 8px 22px rgba(0, 0, 0, 0.4);
   --danger: #e07070;
+  --warning: #e0b34c;
   --focus-ring: #7ea1e8;
   color-scheme: dark;
 }
@@ -604,6 +606,12 @@ button {
   color: var(--text-muted);
   margin-top: 4px;
 }
+.stat-warning {
+  font-size: 11px;
+  color: var(--warning);
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
 
 .stat-top-list {
   list-style: none;
@@ -662,6 +670,33 @@ button {
 .shortcut-table td:last-child {
   color: var(--text-muted);
 }
+.map-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.map-grid-major {
+  stroke: var(--text-muted);
+  stroke-width: 1.2;
+  opacity: 0.5;
+}
+.map-continent-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.map-marker {
+  fill: var(--accent);
+  fill-opacity: 0.6;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  cursor: pointer;
+  transition: fill-opacity 150ms ease;
+}
+.map-marker:hover {
+  fill-opacity: 0.9;
+}
+
 kbd {
   display: inline-block;
   font-family: inherit;
