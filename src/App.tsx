@@ -82,6 +82,27 @@ export default function App() {
 
   const { layout } = useTreeLayout(graph);
 
+  // Ajuste automatiquement la vue (comme le bouton "Ajuster la vue") au
+  // changement de mode d'affichage (arbre complet / ascendance /
+  // descendance) ou de personne focale : le nouveau graphe peut être
+  // positionné très différemment de l'ancien (ex. passer d'un arbre entier
+  // à la seule ascendance d'une personne), donc rester sur le pan/zoom
+  // précédent laisserait souvent une vue vide. On mémorise juste qu'un
+  // ajustement est dû, et on ne le déclenche qu'une fois le NOUVEAU layout
+  // effectivement disponible (le calcul est débattu, voire délesté à un
+  // Web Worker sur les gros arbres — un délai fixe ne serait pas fiable) ;
+  // une édition normale de l'arbre (ajout d'une personne…) ne redéclenche
+  // rien, seul un changement de mode/personne focale arme la demande.
+  const pendingViewFitRef = useRef<string | null>(null);
+  useEffect(() => {
+    pendingViewFitRef.current = `${viewMode}:${focalPersonId ?? ""}`;
+  }, [viewMode, focalPersonId]);
+  useEffect(() => {
+    if (!layout || pendingViewFitRef.current === null) return;
+    pendingViewFitRef.current = null;
+    setZoomToFitToken((t) => t + 1);
+  }, [layout]);
+
   // autosauvegarde IndexedDB
   useEffect(() => {
     if (screen !== "editor" || !projectId) return;
