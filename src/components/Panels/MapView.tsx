@@ -3,25 +3,42 @@ import { Dialog } from "../Dialogs/Dialog";
 import type { TreeDoc } from "../../store/treeStore";
 import { groupByBirthPlace } from "../../utils/geoStats";
 import { geocodePlaces, getCachedGeocode, type GeoPoint, type GeocodeProgress } from "../../utils/geocode";
-import { projectEquirectangular } from "../../utils/mapProjection";
+import { geometryToSvgPath, projectEquirectangular } from "../../utils/mapProjection";
 
 const MAP_W = 720;
 const MAP_H = 360;
 
-/** Repères de continents purement indicatifs (centre approximatif, pas de
- * tracé de côtes — on n'embarque aucune donnée cartographique précise,
- * juste de quoi s'orienter sur la grille). */
-const CONTINENT_LABELS: { name: string; lat: number; lon: number }[] = [
-  { name: "Amérique du Nord", lat: 45, lon: -100 },
-  { name: "Amérique du Sud", lat: -15, lon: -60 },
-  { name: "Europe", lat: 50, lon: 15 },
-  { name: "Afrique", lat: 2, lon: 20 },
-  { name: "Asie", lat: 45, lon: 90 },
-  { name: "Océanie", lat: -25, lon: 135 },
-];
-
 function radiusFor(count: number): number {
   return Math.min(18, 4 + Math.sqrt(count) * 3);
+}
+
+/** Silhouette des terres émergées (Natural Earth, résolution 110m — le plus
+ * léger des trois jeux fournis par world-atlas, ~55 Ko) chargée à la
+ * demande (seulement à l'ouverture de ce panneau) pour ne pas alourdir le
+ * chargement initial de l'application. */
+function useLandPath(): string | null {
+  const [path, setPath] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [topojson, worldModule] = await Promise.all([
+        import("topojson-client"),
+        import("world-atlas/land-110m.json"),
+      ]);
+      const topology = worldModule.default as unknown as Parameters<typeof topojson.feature>[0];
+      const land = topojson.feature(topology, topology.objects.land) as unknown as {
+        features: { geometry: { type: "Polygon" | "MultiPolygon"; coordinates: unknown } }[];
+      };
+      const d = land.features
+        .map((f) => geometryToSvgPath(f.geometry as Parameters<typeof geometryToSvgPath>[0], MAP_W, MAP_H))
+        .join(" ");
+      if (!cancelled) setPath(d);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return path;
 }
 
 export function MapView({
@@ -34,6 +51,7 @@ export function MapView({
   onFocus: (id: string) => void;
 }) {
   const groups = useMemo(() => groupByBirthPlace(doc), [doc]);
+  const landPath = useLandPath();
   const [geocoded, setGeocoded] = useState<Map<string, GeoPoint | null>>(new Map());
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<GeocodeProgress | null>(null);
@@ -102,38 +120,18 @@ export function MapView({
 
           <svg
             viewBox={`0 0 ${MAP_W} ${MAP_H}`}
-            style={{ width: "100%", height: "auto", background: "var(--surface-2)", borderRadius: 8 }}
+            style={{ width: "100%", height: "auto", background: "var(--map-ocean)", borderRadius: 8 }}
           >
-            {/* graticule : méridiens/parallèles tous les 30°, équateur et
-                méridien de Greenwich légèrement plus marqués */}
-            {Array.from({ length: 13 }, (_, i) => i * 30 - 180).map((lon) => {
-              const x = projectEquirectangular(0, lon, MAP_W, MAP_H).x;
-              return (
-                <line
-                  key={`lon${lon}`}
-                  x1={x} y1={0} x2={x} y2={MAP_H}
-                  className={lon === 0 ? "map-grid map-grid-major" : "map-grid"}
-                />
-              );
-            })}
-            {Array.from({ length: 7 }, (_, i) => i * 30 - 90).map((lat) => {
-              const y = projectEquirectangular(lat, 0, MAP_W, MAP_H).y;
-              return (
-                <line
-                  key={`lat${lat}`}
-                  x1={0} y1={y} x2={MAP_W} y2={y}
-                  className={lat === 0 ? "map-grid map-grid-major" : "map-grid"}
-                />
-              );
-            })}
-            {CONTINENT_LABELS.map((c) => {
-              const p = projectEquirectangular(c.lat, c.lon, MAP_W, MAP_H);
-              return (
-                <text key={c.name} x={p.x} y={p.y} className="map-continent-label" textAnchor="middle">
-                  {c.name}
-                </text>
-              );
-            })}
+            {landPath ? (
+              <path d={landPath} className="map-land" fillRule="evenodd" />
+            ) : (
+              <text x={MAP_W / 2} y={MAP_H / 2} textAnchor="middle" className="map-continent-label">
+                Chargement du fond de carte…
+              </text>
+            )}
+            {/* équateur et méridien de Greenwich, pour l'orientation */}
+            <line x1={0} y1={MAP_H / 2} x2={MAP_W} y2={MAP_H / 2} className="map-grid" />
+            <line x1={MAP_W / 2} y1={0} x2={MAP_W / 2} y2={MAP_H} className="map-grid" />
             {foundGroups.map((g) => {
               const pt = geocoded.get(g.place)!;
               const p = projectEquirectangular(pt.lat, pt.lon, MAP_W, MAP_H);
@@ -164,8 +162,8 @@ export function MapView({
           </svg>
 
           <p style={{ fontSize: 11, color: "var(--text-muted)", margin: 0 }}>
-            Projection équirectangulaire schématique (pas de tracé précis des côtes) — la taille d'un point reflète le
-            nombre de personnes nées à cet endroit. Géolocalisation : © contributeurs OpenStreetMap (Nominatim).
+            Projection équirectangulaire — la taille d'un point reflète le nombre de personnes nées à cet endroit.
+            Fond de carte : Natural Earth. Géolocalisation : © contributeurs OpenStreetMap (Nominatim).
           </p>
 
           {notFoundGroups.length > 0 && (
