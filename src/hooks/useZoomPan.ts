@@ -41,7 +41,17 @@ export function useZoomPan(initial: ViewTransform = { x: 0, y: 0, scale: 1 }) {
   }, []);
 
   const onPointerDown = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    // Clic gauche (avec ou sans Shift) ou clic molette (bouton du milieu) :
+    // les deux permettent de déplacer la vue, y compris en démarrant le
+    // glissement depuis une carte (le clic simple reste géré séparément par
+    // l'événement `click` natif du navigateur, qui ne se déclenche pas si le
+    // pointeur a bougé). Le clic droit reste réservé (menu contextuel).
+    const isMouse = e.pointerType === "mouse";
+    if (isMouse && e.button !== 0 && e.button !== 1) return;
+    if (isMouse && e.button === 1) {
+      // évite le mode "auto-scroll" natif de certains navigateurs au clic molette
+      e.preventDefault();
+    }
     (e.target as Element).setPointerCapture?.(e.pointerId);
     dragging.current = {
       startX: e.clientX,

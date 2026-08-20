@@ -6,6 +6,7 @@ import { SidePanel } from "./components/Panels/SidePanel";
 import { SearchBar } from "./components/Panels/SearchBar";
 import { Timeline } from "./components/Panels/Timeline";
 import { StatsDashboard } from "./components/Panels/StatsDashboard";
+import { Settings } from "./components/Panels/Settings";
 import { HomeScreen } from "./components/Home/HomeScreen";
 import { useTreeLayout } from "./hooks/useTreeLayout";
 import {
@@ -51,6 +52,7 @@ export default function App() {
   const [generationMode, setGenerationMode] = useState<GenerationRefMode>("off");
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [highlightedPath, setHighlightedPath] = useState<KinshipPath | null>(null);
   const [reorganizeMessage, setReorganizeMessage] = useState<string | null>(null);
   const reorganizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -289,6 +291,7 @@ export default function App() {
 
         <button className="btn" onClick={() => setTimelineOpen(true)}>🕰 Frise chronologique</button>
         <button className="btn" onClick={() => setStatsOpen(true)}>📊 Statistiques</button>
+        <button className="btn" onClick={() => setSettingsOpen(true)}>⚙ Paramètres</button>
 
         <div className="toolbar-spacer" />
 
@@ -394,6 +397,7 @@ export default function App() {
           onFocus={handleFocusPerson}
         />
       )}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
 
       {dragOverPage && (
         <div

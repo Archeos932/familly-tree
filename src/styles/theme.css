@@ -645,6 +645,35 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+}
+.shortcut-table td {
+  padding: 4px 0;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.shortcut-table td:first-child {
+  width: 40%;
+  white-space: nowrap;
+}
+.shortcut-table td:last-child {
+  color: var(--text-muted);
+}
+kbd {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .choice-list {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTreeStore, getAncestorIds } from "../../store/treeStore";
 import { AddParentsDialog } from "../Dialogs/AddParentsDialog";
 import { AddSiblingDialog } from "../Dialogs/AddSiblingDialog";
@@ -159,6 +159,55 @@ export function SidePanel({
   const [openDialog, setOpenDialog] = useState<DialogKind>(null);
   const [newPartner, setNewPartner] = useState<PersonRef>({ prénom: "", nom: "" });
 
+  // Raccourcis clavier pour créer rapidement un proche de la personne
+  // sélectionnée (cf. panneau Paramètres pour la liste complète). Ignorés
+  // tant qu'un champ de texte a le focus (pour ne pas interférer avec la
+  // saisie, ex. taper "café" ne doit pas ouvrir "+ Conjoint" au "c"), tant
+  // qu'un modificateur est utilisé (laisse Ctrl+Z etc. tranquilles), ou
+  // tant qu'un dialogue est déjà ouvert.
+  useEffect(() => {
+    const selectedPerson = selectedId ? doc.persons[selectedId] : undefined;
+    if (!selectedPerson) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (openDialog) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      switch (e.key) {
+        case "p":
+        case "P":
+          if (!selectedPerson!.unionParentale) {
+            e.preventDefault();
+            setOpenDialog("parents");
+          }
+          break;
+        case "f":
+        case "F":
+          e.preventDefault();
+          setOpenDialog("sibling");
+          break;
+        case "c":
+        case "C":
+          e.preventDefault();
+          setOpenDialog("spouse");
+          break;
+        case "e":
+        case "E":
+          e.preventDefault();
+          setOpenDialog("child");
+          break;
+        case "Delete":
+        case "Backspace":
+          e.preventDefault();
+          setOpenDialog("deletePerson");
+          break;
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId, doc, openDialog]);
+
   if (!selectedId) return null;
   const person = doc.persons[selectedId];
   const union = !person ? doc.unions[selectedId] : null;
@@ -273,20 +322,20 @@ export function SidePanel({
         </div>
 
         <div className="action-grid">
-          <button className="btn" disabled={!!person.unionParentale} onClick={() => setOpenDialog("parents")}>
+          <button className="btn" disabled={!!person.unionParentale} title="Raccourci : P" onClick={() => setOpenDialog("parents")}>
             + Parents
           </button>
-          <button className="btn" onClick={() => setOpenDialog("sibling")}>
+          <button className="btn" title="Raccourci : F" onClick={() => setOpenDialog("sibling")}>
             + Frère/sœur
           </button>
-          <button className="btn" onClick={() => setOpenDialog("spouse")}>
+          <button className="btn" title="Raccourci : C" onClick={() => setOpenDialog("spouse")}>
             + Conjoint
           </button>
-          <button className="btn" onClick={() => setOpenDialog("child")}>
+          <button className="btn" title="Raccourci : E" onClick={() => setOpenDialog("child")}>
             + Enfant
           </button>
         </div>
-        <button className="btn btn-danger" onClick={() => setOpenDialog("deletePerson")}>
+        <button className="btn btn-danger" title="Raccourci : Suppr" onClick={() => setOpenDialog("deletePerson")}>
           Supprimer cette personne
         </button>
 
