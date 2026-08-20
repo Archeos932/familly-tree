@@ -4,11 +4,14 @@ import type { LatLngBoundsExpression } from "leaflet";
 import type { TreeDoc } from "../../store/treeStore";
 import type { LayoutResult } from "../../layout/types";
 import {
+  buildLifePaths,
   buildMigrationEdges,
   computeClusterBounds,
   generationColor,
   groupByBirthPlace,
   groupByDeathPlace,
+  toAncestorGenerations,
+  type MigrationEdge,
 } from "../../utils/geoStats";
 import { geocodePlaces, getCachedGeocode, type GeoPoint, type GeocodeProgress } from "../../utils/geocode";
 import type { MapMarkerGroup, MapMigrationEdge } from "./LeafletMapCanvas";
@@ -33,6 +36,16 @@ function toMarkerGroups(
       .join(", ");
     return [{ place: g.place, lat: pt.lat, lon: pt.lon, personIds: g.personIds, names }];
   });
+}
+
+function toMapEdges(edges: MigrationEdge[], range: { min: number; max: number }, dashed: boolean): MapMigrationEdge[] {
+  return edges.map((e, i) => ({
+    key: `${dashed ? "life" : "mig"}-${e.childId}-${i}`,
+    from: [e.from.lat, e.from.lon],
+    to: [e.to.lat, e.to.lon],
+    color: generationColor(e.generation, range.min, range.max),
+    dashed,
+  }));
 }
 
 export function MapView({
@@ -61,12 +74,19 @@ export function MapView({
   const [showBirths, setShowBirths] = useState(true);
   const [showDeaths, setShowDeaths] = useState(true);
   const [showMigrations, setShowMigrations] = useState(true);
+  const [showLifePaths, setShowLifePaths] = useState(true);
   const [fitToken, setFitToken] = useState(0);
 
+  // Générations "généalogiques" : G0 = la rangée la plus basse de l'arbre
+  // (les personnes les plus récentes), +1 à chaque cran en remontant vers
+  // les ancêtres — plus intuitif pour lire la carte ("G0" = aujourd'hui)
+  // qu'une numérotation absolue dépendant de la profondeur de
+  // documentation propre à chaque branche (cf. toAncestorGenerations).
   const personGenerations = useMemo(() => {
-    const map = new Map<string, number>();
-    if (layout) for (const n of layout.nodes) if (n.kind === "person") map.set(n.id, n.generation);
-    return map;
+    if (!layout) return new Map<string, number>();
+    const structural = new Map<string, number>();
+    for (const n of layout.nodes) if (n.kind === "person") structural.set(n.id, n.generation);
+    return toAncestorGenerations(structural, layout.generationCount);
   }, [layout]);
 
   // Au montage : relit uniquement le cache local (aucune requête réseau)
@@ -109,20 +129,24 @@ export function MapView({
     () => buildMigrationEdges(doc, geocoded, personGenerations),
     [doc, geocoded, personGenerations]
   );
-  const migrationGenRange = useMemo(() => {
-    if (migrationEdgesRaw.length === 0) return null;
-    const gens = migrationEdgesRaw.map((e) => e.generation);
+  const lifePathsRaw = useMemo(
+    () => buildLifePaths(doc, geocoded, personGenerations),
+    [doc, geocoded, personGenerations]
+  );
+  const genRange = useMemo(() => {
+    const gens = [...migrationEdgesRaw, ...lifePathsRaw].map((e) => e.generation);
+    if (gens.length === 0) return null;
     return { min: Math.min(...gens), max: Math.max(...gens) };
-  }, [migrationEdgesRaw]);
+  }, [migrationEdgesRaw, lifePathsRaw]);
+
   const migrationEdges: MapMigrationEdge[] = useMemo(() => {
-    if (!showMigrations || !migrationGenRange) return [];
-    return migrationEdgesRaw.map((e, i) => ({
-      key: `${e.childId}-${i}`,
-      from: [e.from.lat, e.from.lon],
-      to: [e.to.lat, e.to.lon],
-      color: generationColor(e.generation, migrationGenRange.min, migrationGenRange.max),
-    }));
-  }, [migrationEdgesRaw, migrationGenRange, showMigrations]);
+    if (!showMigrations || !genRange) return [];
+    return toMapEdges(migrationEdgesRaw, genRange, false);
+  }, [migrationEdgesRaw, genRange, showMigrations]);
+  const lifePathEdges: MapMigrationEdge[] = useMemo(() => {
+    if (!showLifePaths || !genRange) return [];
+    return toMapEdges(lifePathsRaw, genRange, true);
+  }, [lifePathsRaw, genRange, showLifePaths]);
 
   const initialBounds: LatLngBoundsExpression | null = useMemo(() => {
     const points = [
@@ -185,7 +209,13 @@ export function MapView({
         {migrationEdgesRaw.length > 0 && (
           <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
             <input type="checkbox" checked={showMigrations} onChange={(e) => setShowMigrations(e.target.checked)} />
-            Migrations ({migrationEdgesRaw.length})
+            Migrations parent→enfant ({migrationEdgesRaw.length})
+          </label>
+        )}
+        {lifePathsRaw.length > 0 && (
+          <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
+            <input type="checkbox" checked={showLifePaths} onChange={(e) => setShowLifePaths(e.target.checked)} />
+            Trajets de vie ({lifePathsRaw.length})
           </label>
         )}
         <button className="btn" onClick={() => setFitToken((t) => t + 1)} title="Recentrer sur les données">
@@ -211,18 +241,18 @@ export function MapView({
             <LeafletMapCanvas
               birthMarkers={showBirths ? birthMarkers : []}
               deathMarkers={showDeaths ? deathMarkers : []}
-              migrationEdges={migrationEdges}
+              migrationEdges={[...migrationEdges, ...lifePathEdges]}
               initialBounds={initialBounds}
               fitToken={fitToken}
               onSelectPerson={handleSelectPerson}
             />
           </Suspense>
 
-          {migrationGenRange && showMigrations && migrationEdges.length > 0 && (
+          {genRange && (showMigrations || showLifePaths) && (migrationEdges.length > 0 || lifePathEdges.length > 0) && (
             <div className="map-legend">
-              <span>Génération {migrationGenRange.min}</span>
+              <span>G{genRange.min} (récent)</span>
               <span className="map-legend-gradient" />
-              <span>Génération {migrationGenRange.max}</span>
+              <span>G{genRange.max} (ancêtres)</span>
             </div>
           )}
 

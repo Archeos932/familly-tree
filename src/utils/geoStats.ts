@@ -83,6 +83,52 @@ export function buildMigrationEdges(
   return edges;
 }
 
+/** Reconstruit le "trajet de vie" naissance -> décès de chaque personne dont
+ * les deux lieux sont connus, géolocalisés et différents — complète les
+ * trajets intergénérationnels (`buildMigrationEdges`) en montrant où les
+ * gens sont morts, pas seulement où sont né·e·s leurs enfants. */
+export function buildLifePaths(
+  doc: Pick<TreeDoc, "persons">,
+  geocoded: Map<string, { lat: number; lon: number } | null | undefined>,
+  personGenerations?: Map<string, number>
+): MigrationEdge[] {
+  const edges: MigrationEdge[] = [];
+  for (const person of Object.values(doc.persons)) {
+    const birthPlace = person.lieuNaissance?.trim();
+    const deathPlace = person.lieuDécès?.trim();
+    if (!birthPlace || !deathPlace || birthPlace === deathPlace) continue;
+    const birthPoint = geocoded.get(birthPlace);
+    const deathPoint = geocoded.get(deathPlace);
+    if (!birthPoint || !deathPoint) continue;
+    edges.push({
+      childId: person.id,
+      fromPlace: birthPlace,
+      toPlace: deathPlace,
+      from: birthPoint,
+      to: deathPoint,
+      generation: personGenerations?.get(person.id) ?? 0,
+    });
+  }
+  return edges;
+}
+
+/** Convertit les générations "structurelles" du moteur de layout (0 =
+ * ancêtre connu le plus haut, augmente en descendant) en générations
+ * "généalogiques" (0 = la rangée la plus basse de l'arbre — les personnes
+ * les plus récentes —, +1 à chaque cran en remontant vers les ancêtres) :
+ * plus intuitif pour lire une carte de migrations ("G0" = aujourd'hui,
+ * "G3" = arrière-grands-parents), et indépendant de la profondeur de
+ * documentation propre à chaque branche. */
+export function toAncestorGenerations(
+  personGeneration: Map<string, number>,
+  generationCount: number
+): Map<string, number> {
+  const maxGen = generationCount - 1;
+  const result = new Map<string, number>();
+  for (const [id, gen] of personGeneration) result.set(id, maxGen - gen);
+  return result;
+}
+
 export interface WeightedGeoPoint {
   lat: number;
   lon: number;
@@ -124,11 +170,14 @@ export function computeClusterBounds(points: WeightedGeoPoint[]): LatLonBounds |
   };
 }
 
-/** Couleur (HSL) d'une génération le long d'un dégradé bleu (ancien) ->
- * orange/rouge (récent), pour visualiser les migrations par époque. */
+/** Couleur (HSL) d'une génération le long d'un dégradé rouge/orange
+ * (récent) -> bleu (ancien), pour visualiser les migrations par époque.
+ * Suppose la convention "généalogique" (0 = la plus récente, cf.
+ * `toAncestorGenerations`) : les petits numéros sont donc chauds (proches
+ * d'aujourd'hui), les grands numéros froids (ancêtres lointain·e·s). */
 export function generationColor(generation: number, minGen: number, maxGen: number): string {
   const t = maxGen > minGen ? (generation - minGen) / (maxGen - minGen) : 0.5;
-  const hue = 220 - t * 200;
+  const hue = 20 + t * 200;
   return `hsl(${hue} 70% 50%)`;
 }
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLifePaths,
   buildMigrationEdges,
   computeClusterBounds,
   generationColor,
   groupByBirthPlace,
   groupByDeathPlace,
   radiusFor,
+  toAncestorGenerations,
 } from "./geoStats";
 import type { TreeDoc } from "../store/treeStore";
 import type { Person, Union } from "../types/model";
@@ -157,11 +159,56 @@ describe("generationColor", () => {
     expect(generationColor(3, 3, 3)).toMatch(/^hsl\(120 /);
   });
 
-  it("varie entre le bleu (ancien) et l'orange/rouge (récent)", () => {
-    const oldColor = generationColor(0, 0, 10);
-    const newColor = generationColor(10, 0, 10);
+  it("varie entre le rouge (génération 0, récente) et le bleu (génération élevée, ancienne)", () => {
+    const recentColor = generationColor(0, 0, 10);
+    const oldColor = generationColor(10, 0, 10);
+    expect(recentColor).toMatch(/^hsl\(20 /);
     expect(oldColor).toMatch(/^hsl\(220 /);
-    expect(newColor).toMatch(/^hsl\(20 /);
+  });
+});
+
+describe("toAncestorGenerations", () => {
+  it("inverse la numérotation : la rangée la plus basse devient 0, ça augmente en remontant", () => {
+    const structural = new Map([
+      ["racine", 0],
+      ["enfant", 1],
+      ["petitEnfant", 2],
+    ]);
+    const result = toAncestorGenerations(structural, 3);
+    expect(result.get("petitEnfant")).toBe(0); // le plus récent = G0
+    expect(result.get("enfant")).toBe(1);
+    expect(result.get("racine")).toBe(2); // l'ancêtre le plus ancien = génération la plus haute
+  });
+});
+
+describe("buildLifePaths", () => {
+  it("relie le lieu de naissance au lieu de décès quand ils diffèrent et sont géolocalisés", () => {
+    const doc = makeDoc([p({ id: "a", lieuNaissance: "Lyon", lieuDécès: "Paris" })]);
+    const geocoded = new Map([
+      ["Lyon", { lat: 45.76, lon: 4.84 }],
+      ["Paris", { lat: 48.85, lon: 2.35 }],
+    ]);
+    const edges = buildLifePaths(doc, geocoded);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ fromPlace: "Lyon", toPlace: "Paris", childId: "a" });
+  });
+
+  it("ne crée aucun trajet quand naissance et décès sont au même endroit", () => {
+    const doc = makeDoc([p({ id: "a", lieuNaissance: "Lyon", lieuDécès: "Lyon" })]);
+    const geocoded = new Map([["Lyon", { lat: 45.76, lon: 4.84 }]]);
+    expect(buildLifePaths(doc, geocoded)).toEqual([]);
+  });
+
+  it("ignore les personnes sans lieu de décès (encore vivantes) ou sans lieu de naissance connu", () => {
+    const doc = makeDoc([
+      p({ id: "vivant", lieuNaissance: "Lyon", vivant: true }),
+      p({ id: "sansNaissance", lieuDécès: "Paris", vivant: false }),
+    ]);
+    const geocoded = new Map([
+      ["Lyon", { lat: 45.76, lon: 4.84 }],
+      ["Paris", { lat: 48.85, lon: 2.35 }],
+    ]);
+    expect(buildLifePaths(doc, geocoded)).toEqual([]);
   });
 });
 

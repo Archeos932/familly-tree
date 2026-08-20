@@ -17,6 +17,10 @@ export interface MapMigrationEdge {
   from: LatLngTuple;
   to: LatLngTuple;
   color: string;
+  /** trajet de vie (naissance -> décès d'une même personne), tracé en
+   * pointillés pour le distinguer des migrations parent -> enfant (trait
+   * plein). */
+  dashed?: boolean;
 }
 
 const BIRTH_COLOR = "#3a5a9c";
@@ -95,7 +99,16 @@ export default function LeafletMapCanvas({
       />
       <FitBounds bounds={initialBounds} token={fitToken} />
       {migrationEdges.map((e) => (
-        <Polyline key={e.key} positions={[e.from, e.to]} pathOptions={{ color: e.color, weight: 2, opacity: 0.6 }} />
+        <Polyline
+          key={e.key}
+          positions={[e.from, e.to]}
+          pathOptions={{
+            color: e.color,
+            weight: e.dashed ? 2 : 2.4,
+            opacity: e.dashed ? 0.5 : 0.65,
+            dashArray: e.dashed ? "2 8" : undefined,
+          }}
+        />
       ))}
       {birthMarkers.map((g) => (
         <PlaceMarker key={`b-${g.place}`} group={g} color={BIRTH_COLOR} kindLabel="Naissance" onSelectPerson={onSelectPerson} />
