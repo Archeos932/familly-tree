@@ -919,6 +919,28 @@ kbd {
   fill: #fff;
   pointer-events: none;
 }
+.fan-label-years {
+  font-size: 8px;
+  fill: rgba(255, 255, 255, 0.85);
+}
+.fan-segment-unknown {
+  fill: var(--surface-2);
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.fan-ring-guide {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.4;
+  pointer-events: none;
+}
+.fan-ring-label {
+  font-size: 10px;
+  fill: var(--text-muted);
+  pointer-events: none;
+}
 .fan-center {
   fill: var(--surface);
   stroke: var(--border);
@@ -951,4 +973,87 @@ kbd {
   .no-print {
     display: none !important;
   }
+}
+
+/* --- noms similaires --- */
+
+.name-cluster-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.name-cluster-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.name-cluster-badge.identique {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.name-cluster-badge.proche {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+.name-cluster-variants {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* --- familles --- */
+
+.family-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.family-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text);
+}
+.family-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.family-card-members {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 2px;
+}
+.family-card-members button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+.family-card-members button:hover {
+  background: var(--surface-2);
 }

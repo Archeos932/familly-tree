@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFanChart, donutSegmentPath, sosaAngleRange } from "./fanChart";
+import { buildFanChart, buildFanChartSlots, donutSegmentPath, sosaAngleRange } from "./fanChart";
 import type { TreeDoc } from "../store/treeStore";
 import type { Person, Union } from "../types/model";
 
@@ -98,6 +98,41 @@ describe("buildFanChart", () => {
     // ancetre1/ancetre2 apparaissent chacun à deux numéros Sosa distincts
     const ancetre1Sosas = nodes.filter((n) => n.personId === "ancetre1").map((n) => n.sosa);
     expect(ancetre1Sosas.length).toBe(2);
+  });
+});
+
+describe("buildFanChartSlots", () => {
+  it("ajoute des cases vides pour les parents inconnus d'une personne sans ascendance", () => {
+    const doc = makeDoc([p({ id: "moi" })]);
+    const slots = buildFanChartSlots(doc, "moi", 3);
+    // génération 1 (parents) : deux cases vides
+    expect(slots.filter((s) => s.generation === 1 && !s.known).map((s) => s.sosa).sort()).toEqual([2, 3]);
+    // aucune case (vide ou connue) au-delà : la cascade s'arrête au premier cran manquant
+    expect(slots.some((s) => s.generation >= 2)).toBe(false);
+  });
+
+  it("n'ajoute des cases vides qu'au premier cran manquant d'une branche, jamais en cascade", () => {
+    const doc = makeDoc(
+      [p({ id: "moi" }), p({ id: "pere" }), p({ id: "mere" })],
+      [["u1", ["pere", "mere"], ["moi"]]]
+    );
+    const slots = buildFanChartSlots(doc, "moi", 3);
+    const known = slots.filter((s) => s.known).map((s) => s.sosa).sort((a, b) => a - b);
+    expect(known).toEqual([1, 2, 3]);
+    // grands-parents (génération 2) inconnus : 4 cases vides, une par grand-parent
+    const gen2Empty = slots.filter((s) => s.generation === 2 && !s.known).map((s) => s.sosa).sort((a, b) => a - b);
+    expect(gen2Empty).toEqual([4, 5, 6, 7]);
+    // génération 3 : rien du tout (ni connu ni vide), la cascade ne continue pas
+    expect(slots.some((s) => s.generation === 3)).toBe(false);
+  });
+
+  it("ne met pas de case vide là où l'ancêtre est effectivement connu", () => {
+    const doc = makeDoc(
+      [p({ id: "moi" }), p({ id: "pere" }), p({ id: "mere" })],
+      [["u1", ["pere", "mere"], ["moi"]]]
+    );
+    const slots = buildFanChartSlots(doc, "moi", 1);
+    expect(slots.every((s) => s.known)).toBe(true);
   });
 });
 

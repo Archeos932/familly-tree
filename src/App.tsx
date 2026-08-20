@@ -10,6 +10,8 @@ import { Settings } from "./components/Panels/Settings";
 import { MapView } from "./components/Panels/MapView";
 import { ConsistencyCheck } from "./components/Panels/ConsistencyCheck";
 import { FanChartView } from "./components/Panels/FanChartView";
+import { NameVariantsPanel } from "./components/Panels/NameVariantsPanel";
+import { FamiliesPanel } from "./components/Panels/FamiliesPanel";
 import { DuplicateWarningDialog } from "./components/Dialogs/DuplicateWarningDialog";
 import { findLikelyDuplicates, type DuplicatePair } from "./utils/duplicates";
 import { HomeScreen } from "./components/Home/HomeScreen";
@@ -61,6 +63,8 @@ export default function App() {
   const [mapOpen, setMapOpen] = useState(false);
   const [consistencyOpen, setConsistencyOpen] = useState(false);
   const [fanChartOpen, setFanChartOpen] = useState(false);
+  const [nameVariantsOpen, setNameVariantsOpen] = useState(false);
+  const [familiesOpen, setFamiliesOpen] = useState(false);
   const [pendingImport, setPendingImport] = useState<{
     gene: GeneFile;
     fileName: string | null;
@@ -352,6 +356,8 @@ export default function App() {
         <button className="btn" onClick={() => setMapOpen(true)}>🗺 Carte</button>
         <button className="btn" onClick={() => setConsistencyOpen(true)}>🔍 Vérifications</button>
         <button className="btn" onClick={() => setFanChartOpen(true)}>🌀 Éventail</button>
+        <button className="btn" onClick={() => setNameVariantsOpen(true)}>🏷 Noms similaires</button>
+        <button className="btn" onClick={() => setFamiliesOpen(true)}>🏠 Familles</button>
         <button className="btn" onClick={() => setSettingsOpen(true)}>⚙ Paramètres</button>
 
         <div className="toolbar-spacer" />
@@ -473,6 +479,10 @@ export default function App() {
           onClose={() => setFanChartOpen(false)}
           onFocus={handleFocusPerson}
         />
+      )}
+      {nameVariantsOpen && <NameVariantsPanel onClose={() => setNameVariantsOpen(false)} />}
+      {familiesOpen && (
+        <FamiliesPanel doc={doc} onClose={() => setFamiliesOpen(false)} onFocus={handleFocusPerson} />
       )}
       {pendingImport && (
         <DuplicateWarningDialog

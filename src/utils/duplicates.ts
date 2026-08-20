@@ -1,18 +1,11 @@
 import type { Person } from "../types/model";
 import { parseYear } from "./dates";
+import { normalizeForComparison } from "./text";
 
 export interface DuplicatePair {
   personA: Person;
   personB: Person;
   reason: string;
-}
-
-function normalizeName(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .trim()
-    .toLowerCase();
 }
 
 /** Repère les personnes probablement identiques dans une liste (même
@@ -26,7 +19,7 @@ function normalizeName(s: string): string {
 export function findLikelyDuplicates(persons: Person[]): DuplicatePair[] {
   const byName = new Map<string, Person[]>();
   for (const p of persons) {
-    const key = normalizeName(`${p.prénom} ${p.nom}`);
+    const key = normalizeForComparison(`${p.prénom} ${p.nom}`);
     if (!key) continue;
     if (!byName.has(key)) byName.set(key, []);
     byName.get(key)!.push(p);

@@ -56,6 +56,43 @@ export function buildFanChart(
   return result;
 }
 
+export interface FanChartSlot {
+  sosa: number;
+  generation: number;
+  known: boolean;
+  personId?: string;
+}
+
+/** Version "complète" de `buildFanChart` : ajoute une case vide (`known:
+ * false`) à l'emplacement de chaque ancêtre inconnu, mais seulement au
+ * premier cran où l'information manque pour une branche donnée (si les
+ * parents d'une case vide sont eux-mêmes inconnus, on n'affiche pas de
+ * case vide en cascade pour toutes les générations suivantes — ça
+ * produirait un mur de cases vides sans intérêt). Permet à l'éventail de
+ * rester un disque visuellement complet plutôt que de simplement s'arrêter
+ * net là où la généalogie connue s'arrête. */
+export function buildFanChartSlots(
+  doc: Pick<TreeDoc, "persons" | "unions">,
+  focalId: string,
+  maxGenerations: number
+): FanChartSlot[] {
+  const known = buildFanChart(doc, focalId, maxGenerations);
+  const knownSosas = new Set(known.map((n) => n.sosa));
+  const slots: FanChartSlot[] = known.map((n) => ({ ...n, known: true }));
+
+  for (let g = 1; g <= maxGenerations; g++) {
+    const first = 2 ** g;
+    const last = 2 ** (g + 1) - 1;
+    for (let sosa = first; sosa <= last; sosa++) {
+      if (knownSosas.has(sosa)) continue;
+      const parentSosa = Math.floor(sosa / 2);
+      const parentKnown = g === 1 || knownSosas.has(parentSosa);
+      if (parentKnown) slots.push({ sosa, generation: g, known: false });
+    }
+  }
+  return slots;
+}
+
 /** Plage angulaire (en degrés, [début, fin), peut dépasser 360 avant
  * réduction modulo) occupée par un numéro Sosa donné dans l'éventail : la
  * personne centrale (sosa 1) n'a pas de plage propre (c'est le disque

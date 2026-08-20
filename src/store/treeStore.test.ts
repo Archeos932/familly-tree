@@ -135,3 +135,32 @@ describe("markBornBeforeAsDeceased", () => {
     expect(useTreeStore.getState().past.length).toBe(pastLength);
   });
 });
+
+describe("renamePersons", () => {
+  beforeEach(reset);
+
+  it("réécrit le champ demandé pour toutes les personnes visées, en une seule fois côté historique", () => {
+    const s = useTreeStore.getState();
+    const a = s.addRootPerson({ prénom: "Jean", nom: "DUPONT" });
+    const b = s.addRootPerson({ prénom: "Jean", nom: "dupont" });
+    const c = s.addRootPerson({ prénom: "Jean", nom: "Martin" });
+
+    s.renamePersons([a, b], "nom", "Dupont");
+
+    const doc = useTreeStore.getState().doc;
+    expect(doc.persons[a].nom).toBe("Dupont");
+    expect(doc.persons[b].nom).toBe("Dupont");
+    expect(doc.persons[c].nom).toBe("Martin");
+
+    useTreeStore.getState().undo();
+    expect(useTreeStore.getState().doc.persons[a].nom).toBe("DUPONT");
+    expect(useTreeStore.getState().doc.persons[b].nom).toBe("dupont");
+  });
+
+  it("ne fait rien pour une liste vide", () => {
+    const s = useTreeStore.getState();
+    const pastLength = useTreeStore.getState().past.length;
+    s.renamePersons([], "nom", "Dupont");
+    expect(useTreeStore.getState().past.length).toBe(pastLength);
+  });
+});

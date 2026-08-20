@@ -117,6 +117,10 @@ export interface TreeState {
    * personnes concernées. Un seul niveau d'annulation pour toute
    * l'opération. */
   markBornBeforeAsDeceased: (year: number) => number;
+  /** Réécrit le prénom ou le nom de plusieurs personnes vers la même
+   * valeur (ex. uniformiser "Dupont"/"DUPONT"/"Dupond" vers "Dupont") — un
+   * seul niveau d'annulation pour toute l'opération. */
+  renamePersons: (personIds: string[], field: "nom" | "prénom", value: string) => void;
   setCustomField: (personId: string, champ: ChampPersonnalise) => void;
   removeCustomField: (personId: string, clé: string) => void;
 
@@ -414,6 +418,16 @@ export const useTreeStore = create<TreeState>((set, get) => ({
       });
     }
     return ids.length;
+  },
+
+  renamePersons: (personIds, field, value) => {
+    if (personIds.length === 0) return;
+    get().mutate((draft) => {
+      for (const id of personIds) {
+        const p = draft.persons[id];
+        if (p) p[field] = value;
+      }
+    });
   },
 
   setCustomField: (personId, champ) => {
