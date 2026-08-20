@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeStats } from "./stats";
+import { computeCompleteness, computeStats } from "./stats";
 import type { TreeDoc } from "../store/treeStore";
 import type { Person, Union } from "../types/model";
 
@@ -85,5 +85,34 @@ describe("computeStats", () => {
     expect(stats.averageLifespan).toBeNull();
     expect(stats.largestSiblingGroup).toBeNull();
     expect(stats.oldestLiving).toBeNull();
+  });
+});
+
+describe("computeCompleteness", () => {
+  it("calcule le taux de remplissage de chaque champ sur l'ensemble des personnes", () => {
+    const stats = computeCompleteness([
+      p({ id: "a", dateNaissance: "1950", sexe: "M" }),
+      p({ id: "b", sexe: "F" }),
+    ]);
+    const dateNaissance = stats.find((s) => s.field === "dateNaissance")!;
+    expect(dateNaissance).toEqual({ field: "dateNaissance", label: "Date de naissance", known: 1, total: 2 });
+    const sexe = stats.find((s) => s.field === "sexe")!;
+    expect(sexe.known).toBe(2);
+  });
+
+  it("ne compte le lieu/date de décès que parmi les personnes décédées", () => {
+    const stats = computeCompleteness([
+      p({ id: "a", vivant: false, dateDécès: "1990" }),
+      p({ id: "b", vivant: false }), // décédé sans date connue
+      p({ id: "c", vivant: true }), // vivant : n'entre pas dans le dénominateur
+    ]);
+    const dateDécès = stats.find((s) => s.field === "dateDécès")!;
+    expect(dateDécès).toEqual({ field: "dateDécès", label: "Date de décès (parmi les décédé·e·s)", known: 1, total: 2 });
+  });
+
+  it("omet les champs de décès quand personne n'est décédé", () => {
+    const stats = computeCompleteness([p({ id: "a", vivant: true })]);
+    expect(stats.some((s) => s.field === "dateDécès")).toBe(false);
+    expect(stats.some((s) => s.field === "lieuDécès")).toBe(false);
   });
 });

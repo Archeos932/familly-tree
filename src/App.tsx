@@ -8,6 +8,10 @@ import { Timeline } from "./components/Panels/Timeline";
 import { StatsDashboard } from "./components/Panels/StatsDashboard";
 import { Settings } from "./components/Panels/Settings";
 import { MapView } from "./components/Panels/MapView";
+import { ConsistencyCheck } from "./components/Panels/ConsistencyCheck";
+import { FanChartView } from "./components/Panels/FanChartView";
+import { DuplicateWarningDialog } from "./components/Dialogs/DuplicateWarningDialog";
+import { findLikelyDuplicates, type DuplicatePair } from "./utils/duplicates";
 import { HomeScreen } from "./components/Home/HomeScreen";
 import { useTreeLayout } from "./hooks/useTreeLayout";
 import {
@@ -55,6 +59,13 @@ export default function App() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [consistencyOpen, setConsistencyOpen] = useState(false);
+  const [fanChartOpen, setFanChartOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    gene: GeneFile;
+    fileName: string | null;
+    duplicates: DuplicatePair[];
+  } | null>(null);
   const [highlightedPath, setHighlightedPath] = useState<KinshipPath | null>(null);
   const [reorganizeMessage, setReorganizeMessage] = useState<string | null>(null);
   const reorganizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -156,7 +167,15 @@ export default function App() {
     const text = await file.text();
     const isGedcom = /\.ged$/i.test(file.name) || /^0 HEAD/m.test(text);
     const gene = isGedcom ? importGedcom(text) : parseGeneFile(text);
-    openProject(gene, newId("project"), isGedcom ? null : file.name);
+    const fileName = isGedcom ? null : file.name;
+    if (isGedcom) {
+      const duplicates = findLikelyDuplicates(gene.persons);
+      if (duplicates.length > 0) {
+        setPendingImport({ gene, fileName, duplicates });
+        return;
+      }
+    }
+    openProject(gene, newId("project"), fileName);
   }
 
   useEffect(() => {
@@ -331,6 +350,8 @@ export default function App() {
         <button className="btn" onClick={() => setTimelineOpen(true)}>🕰 Frise chronologique</button>
         <button className="btn" onClick={() => setStatsOpen(true)}>📊 Statistiques</button>
         <button className="btn" onClick={() => setMapOpen(true)}>🗺 Carte</button>
+        <button className="btn" onClick={() => setConsistencyOpen(true)}>🔍 Vérifications</button>
+        <button className="btn" onClick={() => setFanChartOpen(true)}>🌀 Éventail</button>
         <button className="btn" onClick={() => setSettingsOpen(true)}>⚙ Paramètres</button>
 
         <div className="toolbar-spacer" />
@@ -441,6 +462,27 @@ export default function App() {
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
       {mapOpen && (
         <MapView doc={doc} layout={layout} onClose={() => setMapOpen(false)} onFocus={handleFocusPerson} />
+      )}
+      {consistencyOpen && (
+        <ConsistencyCheck doc={doc} onClose={() => setConsistencyOpen(false)} onFocus={handleFocusPerson} />
+      )}
+      {fanChartOpen && (
+        <FanChartView
+          doc={doc}
+          initialFocalId={selectedPersonId}
+          onClose={() => setFanChartOpen(false)}
+          onFocus={handleFocusPerson}
+        />
+      )}
+      {pendingImport && (
+        <DuplicateWarningDialog
+          pairs={pendingImport.duplicates}
+          onCancel={() => setPendingImport(null)}
+          onContinue={() => {
+            openProject(pendingImport.gene, newId("project"), pendingImport.fileName);
+            setPendingImport(null);
+          }}
+        />
       )}
 
       {dragOverPage && (

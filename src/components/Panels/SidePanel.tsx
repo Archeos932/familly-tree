@@ -11,6 +11,7 @@ import type { PersonRef, TreeDoc } from "../../store/treeStore";
 import type { LayoutResult } from "../../layout/types";
 import { fuzzyScore } from "../../utils/fuzzy";
 import { computeRelationship, type KinshipPath } from "../../utils/kinship";
+import { FamilySheetView } from "./FamilySheetView";
 
 /** Situe une personne dans la profondeur de l'arbre : sa génération absolue
  * (depuis la racine), sa distance à la rangée la plus basse de tout l'arbre,
@@ -163,6 +164,7 @@ export function SidePanel({
   const deleteUnion = useTreeStore((s) => s.deleteUnion);
   const attachPartnerToUnion = useTreeStore((s) => s.attachPartnerToUnion);
   const [openDialog, setOpenDialog] = useState<DialogKind>(null);
+  const [familySheetOpen, setFamilySheetOpen] = useState(false);
   const [newPartner, setNewPartner] = useState<PersonRef>({ prénom: "", nom: "" });
 
   // Raccourcis clavier pour créer rapidement un proche de la personne
@@ -343,6 +345,9 @@ export function SidePanel({
             + Enfant
           </button>
         </div>
+        <button className="btn" onClick={() => setFamilySheetOpen(true)}>
+          🖨 Fiche familiale imprimable
+        </button>
         <button className="btn btn-danger" title="Raccourci : Suppr" onClick={() => setOpenDialog("deletePerson")}>
           Supprimer cette personne
         </button>
@@ -382,6 +387,9 @@ export function SidePanel({
             onConfirm={() => markAncestorsDeceased(person.id)}
             onClose={() => setOpenDialog(null)}
           />
+        )}
+        {familySheetOpen && (
+          <FamilySheetView doc={doc} personId={person.id} onClose={() => setFamilySheetOpen(false)} />
         )}
       </aside>
     );

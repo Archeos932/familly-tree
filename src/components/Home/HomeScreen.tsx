@@ -3,16 +3,24 @@ import { listRecentProjects, type RecentProject } from "../../persistence/indexe
 import { parseGeneFile } from "../../persistence/gene";
 import { importGedcom } from "../../persistence/gedcom";
 import { newId } from "../../utils/id";
+import { findLikelyDuplicates, type DuplicatePair } from "../../utils/duplicates";
+import { DuplicateWarningDialog } from "../Dialogs/DuplicateWarningDialog";
+import type { GeneFile } from "../../types/model";
 
 export function HomeScreen({
   onOpen,
   onNew,
 }: {
-  onOpen: (gene: import("../../types/model").GeneFile, projectId: string, fileName: string | null) => void;
+  onOpen: (gene: GeneFile, projectId: string, fileName: string | null) => void;
   onNew: (titre: string) => void;
 }) {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    gene: GeneFile;
+    fileName: string | null;
+    duplicates: DuplicatePair[];
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -23,7 +31,15 @@ export function HomeScreen({
     const text = await file.text();
     const isGedcom = /\.ged$/i.test(file.name) || /^0 HEAD/m.test(text);
     const gene = isGedcom ? importGedcom(text) : parseGeneFile(text);
-    onOpen(gene, newId("project"), isGedcom ? null : file.name);
+    const fileName = isGedcom ? null : file.name;
+    if (isGedcom) {
+      const duplicates = findLikelyDuplicates(gene.persons);
+      if (duplicates.length > 0) {
+        setPendingImport({ gene, fileName, duplicates });
+        return;
+      }
+    }
+    onOpen(gene, newId("project"), fileName);
   }
 
   return (
@@ -87,6 +103,16 @@ export function HomeScreen({
           }}
         />
       </div>
+      {pendingImport && (
+        <DuplicateWarningDialog
+          pairs={pendingImport.duplicates}
+          onCancel={() => setPendingImport(null)}
+          onContinue={() => {
+            onOpen(pendingImport.gene, newId("project"), pendingImport.fileName);
+            setPendingImport(null);
+          }}
+        />
+      )}
     </div>
   );
 }

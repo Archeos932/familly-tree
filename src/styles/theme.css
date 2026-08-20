@@ -860,3 +860,95 @@ kbd {
     width: 160px;
   }
 }
+
+/* --- fiche familiale imprimable --- */
+
+.family-sheet-print {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 24px 60px;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--surface);
+  flex: 1;
+}
+.family-sheet-print h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+}
+.family-sheet-print h2 {
+  font-size: 16px;
+  margin: 24px 0 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.family-sheet-print h3 {
+  font-size: 13px;
+  margin: 12px 0 4px;
+  color: var(--text-muted);
+}
+.family-sheet-print p,
+.family-sheet-print li {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.family-sheet-meta {
+  color: var(--text-muted);
+}
+.family-sheet-print ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.family-sheet-print hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+/* --- éventail généalogique --- */
+
+.fan-segment {
+  cursor: pointer;
+  transition: fill-opacity 150ms ease;
+}
+.fan-segment:hover {
+  fill-opacity: 0.95 !important;
+}
+.fan-label {
+  font-size: 10px;
+  fill: #fff;
+  pointer-events: none;
+}
+.fan-center {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.fan-center-label {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+  text-anchor: middle;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .family-sheet-print,
+  .family-sheet-print * {
+    visibility: visible;
+  }
+  .family-sheet-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    background: #fff;
+    color: #000;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

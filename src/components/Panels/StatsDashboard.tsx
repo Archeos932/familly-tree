@@ -25,6 +25,29 @@ function StatCard({
   );
 }
 
+function CompletenessList({ stats }: { stats: { field: string; label: string; known: number; total: number }[] }) {
+  if (stats.length === 0) return null;
+  return (
+    <div>
+      <strong style={{ fontSize: 12, color: "var(--text-muted)" }}>Complétude des données</strong>
+      <ul className="stat-top-list">
+        {stats.map((s) => {
+          const pct = s.total > 0 ? Math.round((s.known / s.total) * 100) : 0;
+          return (
+            <li key={s.field}>
+              <span className="stat-top-label">{s.label}</span>
+              <span className="stat-top-bar-wrap">
+                <span className="stat-top-bar" style={{ width: `${pct}%` }} />
+              </span>
+              <span className="stat-top-count">{s.known}/{s.total}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function TopList({ title, entries }: { title: string; entries: { label: string; count: number }[] }) {
   const max = entries[0]?.count ?? 0;
   return (
@@ -117,6 +140,7 @@ export function StatsDashboard({
       <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
         <TopList title="Prénoms les plus fréquents" entries={stats.topPrénoms} />
         <TopList title="Lieux les plus fréquents" entries={stats.topLieux} />
+        <CompletenessList stats={stats.completeness} />
       </div>
 
       {stats.personCount === 0 && (

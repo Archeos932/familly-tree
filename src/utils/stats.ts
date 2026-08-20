@@ -1,10 +1,18 @@
 import type { TreeDoc } from "../store/treeStore";
 import type { LayoutResult } from "../layout/types";
+import type { Person } from "../types/model";
 import { ageInYears } from "./dates";
 
 export interface TopEntry {
   label: string;
   count: number;
+}
+
+export interface CompletenessStat {
+  field: string;
+  label: string;
+  known: number;
+  total: number;
 }
 
 /** En dessous de cette taille d'échantillon, une moyenne (ex. longévité)
@@ -27,6 +35,9 @@ export interface TreeStats {
   largestSiblingGroup: { count: number; unionId: string } | null;
   generationCount: number | null;
   widestGeneration: { generation: number; count: number } | null;
+  /** Taux de remplissage de chaque champ — pour prioriser où enrichir
+   * l'arbre plutôt que de deviner. */
+  completeness: CompletenessStat[];
 }
 
 function topN(counts: Map<string, number>, n: number): TopEntry[] {
@@ -96,6 +107,8 @@ export function computeStats(doc: TreeDoc, layout: LayoutResult | null): TreeSta
     }
   }
 
+  const completeness = computeCompleteness(persons);
+
   return {
     personCount: persons.length,
     unionCount: unions.length,
@@ -109,5 +122,29 @@ export function computeStats(doc: TreeDoc, layout: LayoutResult | null): TreeSta
     largestSiblingGroup,
     generationCount: layout?.generationCount ?? null,
     widestGeneration,
+    completeness,
   };
+}
+
+/** Taux de remplissage de chaque champ, pour prioriser où enrichir l'arbre.
+ * Les champs de décès ne sont comptés que parmi les personnes décédées
+ * (compter les vivant·e·s "sans date de décès" serait trompeur — c'est
+ * attendu, pas un manque de données). Exportée séparément pour être
+ * testable indépendamment du reste des statistiques. */
+export function computeCompleteness(persons: Person[]): CompletenessStat[] {
+  const deceased = persons.filter((p) => !p.vivant);
+  const stats: CompletenessStat[] = [
+    { field: "sexe", label: "Sexe renseigné", known: persons.filter((p) => p.sexe !== "inconnu").length, total: persons.length },
+    { field: "dateNaissance", label: "Date de naissance", known: persons.filter((p) => !!p.dateNaissance).length, total: persons.length },
+    { field: "lieuNaissance", label: "Lieu de naissance", known: persons.filter((p) => !!p.lieuNaissance).length, total: persons.length },
+    { field: "profession", label: "Profession", known: persons.filter((p) => !!p.profession).length, total: persons.length },
+    { field: "photo", label: "Photo", known: persons.filter((p) => !!p.photo).length, total: persons.length },
+  ];
+  if (deceased.length > 0) {
+    stats.push(
+      { field: "dateDécès", label: "Date de décès (parmi les décédé·e·s)", known: deceased.filter((p) => !!p.dateDécès).length, total: deceased.length },
+      { field: "lieuDécès", label: "Lieu de décès (parmi les décédé·e·s)", known: deceased.filter((p) => !!p.lieuDécès).length, total: deceased.length }
+    );
+  }
+  return stats;
 }
