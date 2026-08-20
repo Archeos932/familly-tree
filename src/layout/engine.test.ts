@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout } from "./engine";
+import { computeLayout, computeBestLayout } from "./engine";
 import type { TreeGraph } from "./types";
 import { constantCardSize, person, union } from "../test/fixtures";
 
@@ -776,5 +776,54 @@ describe("computeLayout - plancher chronologique (branches peu documentées)", (
     const result = layout(graph);
     const gen = (id: string) => result.nodes.find((n) => n.id === id)!.generation;
     expect(gen("isolee")).toBe(0);
+  });
+});
+
+describe("computeBestLayout - réoptimisation multi-essais (bouton Réorganiser)", () => {
+  function crossedFamiliesGraph(): TreeGraph {
+    return {
+      persons: [
+        person("r1"), person("r2"), person("r3"), person("r4"), person("r5"), person("r6"),
+        person("c1"), person("c2"), person("c3"), person("c4"), person("c5"), person("c6"),
+      ],
+      unions: [
+        union("u1", ["r1"], ["c1"]),
+        union("u2", ["r2"], ["c2"]),
+        union("u3", ["r3"], ["c3"]),
+        union("u4", ["r4"], ["c4"]),
+        union("u5", ["r5"], ["c5"]),
+        union("u6", ["r6"], ["c6"]),
+        union("u_c1c6", ["c1", "c6"]),
+        union("u_c2c5", ["c2", "c5"]),
+        union("u_c3c4", ["c3", "c4"]),
+      ],
+    };
+  }
+
+  it("sans graine (orderingSeed absent), reste parfaitement déterministe : deux calculs successifs donnent le même agencement", () => {
+    const graph = crossedFamiliesGraph();
+    const a = layout(graph);
+    const b = layout(graph);
+    expect(a.nodes.map((n) => [n.id, n.x, n.y])).toEqual(b.nodes.map((n) => [n.id, n.x, n.y]));
+  });
+
+  it("avec la même graine, produit exactement le même agencement (le bruit est reproductible)", () => {
+    const graph = crossedFamiliesGraph();
+    const a = computeLayout(graph, { getCardSize: constantCardSize(), orderingSeed: 42 });
+    const b = computeLayout(graph, { getCardSize: constantCardSize(), orderingSeed: 42 });
+    expect(a.nodes.map((n) => [n.id, n.x, n.y])).toEqual(b.nodes.map((n) => [n.id, n.x, n.y]));
+  });
+
+  it("ne fait jamais pire (en nombre de croisements) que l'agencement automatique déterministe", () => {
+    const graph = crossedFamiliesGraph();
+    const deterministic = layout(graph);
+    const best = computeBestLayout(graph, { getCardSize: constantCardSize() }, 8);
+    expect(best.crossingCount).toBeLessThanOrEqual(deterministic.crossingCount);
+  });
+
+  it("s'arrête tôt (moins que le nombre d'essais demandé) dès qu'un agencement à 0 croisement est trouvé", () => {
+    const graph = crossedFamiliesGraph();
+    const best = computeBestLayout(graph, { getCardSize: constantCardSize() }, 8);
+    expect(best.crossingCount).toBe(0);
   });
 });

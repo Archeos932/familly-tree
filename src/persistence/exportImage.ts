@@ -1,10 +1,18 @@
 import themeCss from "../styles/theme.css?raw";
 
-const EXPORTED_VARS = [
-  "--bg", "--bg-canvas", "--surface", "--surface-2", "--border", "--text",
-  "--text-muted", "--accent", "--accent-contrast", "--male", "--female",
-  "--unknown", "--mourning", "--union-node", "--edge", "--edge-dashed",
-];
+// Extrait automatiquement tous les noms de variables CSS (--xxx) déclarées
+// dans theme.css plutôt qu'une liste codée en dur : une liste manuelle se
+// désynchronise inévitablement à chaque nouvelle variable ajoutée (ce qui
+// est arrivé — plusieurs variables ajoutées au fil des sessions n'y
+// étaient jamais entrées), et certaines cartes/traits de l'arbre exporté se
+// retrouvaient alors sans couleur correcte.
+function extractCssVarNames(css: string): string[] {
+  const names = new Set<string>();
+  const re = /(--[a-zA-Z0-9-]+)\s*:/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(css))) names.add(m[1]);
+  return [...names];
+}
 
 function buildStandaloneSvg(
   svgEl: SVGSVGElement,
@@ -19,12 +27,20 @@ function buildStandaloneSvg(
   if (inner) inner.removeAttribute("transform");
 
   const computed = getComputedStyle(document.documentElement);
-  const varsBlock = EXPORTED_VARS.map(
-    (v) => `${v}: ${computed.getPropertyValue(v).trim() || "inherit"};`
-  ).join(" ");
+  const varNames = extractCssVarNames(themeCss);
+  const varsBlock = varNames
+    .map((v) => `${v}: ${computed.getPropertyValue(v).trim() || "inherit"};`)
+    .join(" ");
 
   const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
-  style.textContent = `:root { ${varsBlock} }\n${themeCss}`;
+  // `themeCss` d'ABORD, notre bloc `:root` figeant les couleurs actuelles
+  // ENSUITE : à spécificité égale, la règle la plus tardive du feuillet
+  // l'emporte. Dans l'ordre inverse (comme c'était fait avant), le propre
+  // `:root { ... }` de theme.css — toujours les couleurs du thème clair,
+  // aucun `@media`/`[data-theme]` ne matchant sur ce SVG isolé — repassait
+  // après et écrasait silencieusement les valeurs figées : un export fait
+  // en thème sombre ressortait quand même avec les couleurs claires.
+  style.textContent = `${themeCss}\n:root { ${varsBlock} }`;
   clone.insertBefore(style, clone.firstChild);
 
   const w = bounds.width + padding * 2;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTreeStore, docToGeneFile } from "./store/treeStore";
 import type { GeneFile } from "./types/model";
 import { Canvas, type GenerationRefMode } from "./components/Canvas/Canvas";
@@ -65,6 +66,7 @@ export default function App() {
   const [fanChartOpen, setFanChartOpen] = useState(false);
   const [nameVariantsOpen, setNameVariantsOpen] = useState(false);
   const [familiesOpen, setFamiliesOpen] = useState(false);
+  const [exportingAll, setExportingAll] = useState(false);
   const [pendingImport, setPendingImport] = useState<{
     gene: GeneFile;
     fileName: string | null;
@@ -97,7 +99,7 @@ export default function App() {
     return buildFullGraph(doc);
   }, [doc, viewMode, focalPersonId]);
 
-  const { layout } = useTreeLayout(graph);
+  const { layout, reoptimize } = useTreeLayout(graph);
 
   // Ajuste automatiquement la vue (comme le bouton "Ajuster la vue") au
   // changement de mode d'affichage (arbre complet / ascendance /
@@ -239,18 +241,24 @@ export default function App() {
   }
 
   // La disposition (génération, ordre gauche/droite, anti-croisement) est
-  // déjà recalculée automatiquement à chaque modification de l'arbre — ce
-  // bouton ne fait donc pas un second calcul, mais recentre la vue sur le
-  // résultat et confirme visuellement l'état du démêlage des traits, pour
-  // donner une action explicite après un import ou de gros changements.
-  function handleReorganize() {
-    setZoomToFitToken((t) => t + 1);
+  // déjà recalculée automatiquement à chaque modification de l'arbre, mais
+  // le tri par barycentre peut rester bloqué sur un optimum local (deux
+  // branches à barycentre quasi identique, toujours départagées pareil).
+  // Ce bouton relance donc l'ordonnancement plusieurs fois avec un léger
+  // bruit aléatoire sur les départages (cf. `reoptimize` / `orderingSeed`)
+  // et garde le meilleur agencement trouvé — jamais pire que l'agencement
+  // automatique, potentiellement avec moins de croisements de traits.
+  async function handleReorganize() {
     if (reorganizeTimeoutRef.current) clearTimeout(reorganizeTimeoutRef.current);
-    const count = layout?.crossingCount ?? 0;
+    setReorganizeMessage("Recherche du meilleur agencement…");
+    const { before, after } = await reoptimize();
+    setZoomToFitToken((t) => t + 1);
     setReorganizeMessage(
-      count === 0
+      after === 0
         ? "Arbre réorganisé — aucun croisement de traits"
-        : `Arbre réorganisé — ${count} croisement${count > 1 ? "s" : ""} résiduel${count > 1 ? "s" : ""}`
+        : after < before
+          ? `Arbre réorganisé — ${before - after} croisement${before - after > 1 ? "s" : ""} de traits en moins (${after} résiduel${after > 1 ? "s" : ""})`
+          : `Arbre réorganisé — ${after} croisement${after > 1 ? "s" : ""} résiduel${after > 1 ? "s" : ""} (déjà optimal)`
     );
     reorganizeTimeoutRef.current = setTimeout(() => setReorganizeMessage(null), 3000);
   }
@@ -265,6 +273,38 @@ export default function App() {
       maxY = Math.max(maxY, n.y + n.height / 2);
     }
     return { minX, minY, width: maxX - minX, height: maxY - minY };
+  }
+
+  // Au-delà de 300 personnes, le canevas n'affiche dans le DOM que les
+  // cartes actuellement visibles à l'écran (allègement pour la fluidité du
+  // défilement) — sans ça, un export ne recopiait que la portion de
+  // l'arbre affichée au moment du clic (les traits de liaison, eux,
+  // restaient complets, donnant des exports avec des traits flottant sans
+  // leurs cartes). `flushSync` force React à appliquer `forceRenderAll`
+  // dans le DOM avant qu'on ne lise `svgRef.current`, pour être sûr que
+  // l'export voit bien tout l'arbre.
+  async function withFullTreeRendered<T>(fn: () => T | Promise<T>): Promise<T | undefined> {
+    if (!svgRef.current) return undefined;
+    flushSync(() => setExportingAll(true));
+    try {
+      return await fn();
+    } finally {
+      setExportingAll(false);
+    }
+  }
+
+  async function handleExportSvg() {
+    const bounds = exportBounds();
+    if (!bounds) return;
+    await withFullTreeRendered(() => exportSvgFile(svgRef.current!, bounds, doc.meta.titre));
+    setExportMenuOpen(false);
+  }
+
+  async function handleExportPng() {
+    const bounds = exportBounds();
+    if (!bounds) return;
+    await withFullTreeRendered(() => exportPngFile(svgRef.current!, bounds, doc.meta.titre));
+    setExportMenuOpen(false);
   }
 
   if (screen === "home") {
@@ -398,22 +438,10 @@ export default function App() {
               >
                 GEDCOM (.ged)
               </button>
-              <button
-                onClick={() => {
-                  const bounds = exportBounds();
-                  if (bounds && svgRef.current) exportSvgFile(svgRef.current, bounds, doc.meta.titre);
-                  setExportMenuOpen(false);
-                }}
-              >
+              <button onClick={handleExportSvg}>
                 Image SVG
               </button>
-              <button
-                onClick={() => {
-                  const bounds = exportBounds();
-                  if (bounds && svgRef.current) exportPngFile(svgRef.current, bounds, doc.meta.titre);
-                  setExportMenuOpen(false);
-                }}
-              >
+              <button onClick={handleExportPng}>
                 Image PNG
               </button>
             </div>
@@ -435,6 +463,7 @@ export default function App() {
           svgRef={svgRef}
           generationMode={generationMode}
           path={highlightedPath}
+          forceRenderAll={exportingAll}
         />
         {selectedPersonId && (
           <SidePanel

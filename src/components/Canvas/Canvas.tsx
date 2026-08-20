@@ -25,6 +25,11 @@ export interface CanvasProps {
   /** Chemin de parenté à mettre en évidence sur l'arbre (cf. panneau de
    * détails, "Lien de parenté avec…"). */
   path?: KinshipPath | null;
+  /** Désactive l'allègement "hors-écran" des cartes (normalement appliqué
+   * au-delà de 300 nœuds pour la fluidité du défilement) : nécessaire pour
+   * qu'un export image contienne bien tout l'arbre, pas seulement la
+   * portion actuellement affichée à l'écran. */
+  forceRenderAll?: boolean;
 }
 
 export function Canvas({
@@ -40,6 +45,7 @@ export function Canvas({
   svgRef,
   generationMode = "off",
   path,
+  forceRenderAll = false,
 }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const { view, setView, onWheel, onPointerDown, onPointerMove, onPointerUp, onTouchStart, onTouchMove, onTouchEnd, zoomBy, zoomToFit } =
@@ -208,6 +214,7 @@ export function Canvas({
 
   const visibleNodes = useMemo(() => {
     if (!layout) return [];
+    if (forceRenderAll || layout.nodes.length < 300) return layout.nodes;
     const wrap = wrapRef.current;
     const vw = wrap?.clientWidth ?? 2000;
     const vh = wrap?.clientHeight ?? 1200;
@@ -216,7 +223,6 @@ export function Canvas({
     const worldMinY = -view.y / view.scale - margin;
     const worldMaxX = worldMinX + vw / view.scale + margin * 2;
     const worldMaxY = worldMinY + vh / view.scale + margin * 2;
-    if (layout.nodes.length < 300) return layout.nodes;
     return layout.nodes.filter(
       (n) =>
         n.x + n.width / 2 >= worldMinX &&
@@ -224,7 +230,7 @@ export function Canvas({
         n.y + n.height / 2 >= worldMinY &&
         n.y - n.height / 2 <= worldMaxY
     );
-  }, [layout, view]);
+  }, [layout, view, forceRenderAll]);
 
   function handleBackgroundDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
     if (e.target !== e.currentTarget) return;

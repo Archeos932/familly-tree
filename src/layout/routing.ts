@@ -31,7 +31,7 @@ export function routeEdges(
   gens: GenerationResult,
   hopEdges: HopEdge[],
   coords: CoordinatesResult,
-  channelSpacing = 22
+  channelSpacing = 28
 ): RoutedEdge[] {
   const edges: RoutedEdge[] = [];
 
@@ -139,7 +139,7 @@ export function routeEdges(
     const midY = rowBottom + available * 0.5;
     const channelGap = Math.min(
       channelSpacing,
-      (available * 0.6) / maxChannels
+      (available * 0.8) / maxChannels
     );
     const channelsStartY = midY - (channelGap * (maxChannels - 1)) / 2;
 

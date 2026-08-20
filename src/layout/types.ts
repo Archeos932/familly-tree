@@ -18,6 +18,12 @@ export interface LayoutOptions {
   unionNodeSize?: number;
   /** Nombre d'itérations de barycentre pour la minimisation des croisements. */
   barycenterIterations?: number;
+  /** Graine aléatoire pour perturber légèrement les départages de barycentre
+   * lors de l'ordonnancement (cf. ordering.ts). Absente = comportement
+   * déterministe habituel (même arbre -> même agencement, à chaque rendu).
+   * Fournie uniquement lors d'une recherche multi-essais ("Réorganiser"), pour
+   * explorer d'autres agencements possibles et garder le meilleur trouvé. */
+  orderingSeed?: number;
   /** Écart moyen (années) supposé entre deux générations, utilisé pour
    * estimer combien de générations non renseignées manquent au-dessus d'une
    * branche peu documentée (cf. generations.ts). */
