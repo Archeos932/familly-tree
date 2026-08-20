@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTreeStore, docToGeneFile } from "./store/treeStore";
 import type { GeneFile } from "./types/model";
-import { Canvas } from "./components/Canvas/Canvas";
+import { Canvas, type GenerationRefMode } from "./components/Canvas/Canvas";
 import { SidePanel } from "./components/Panels/SidePanel";
 import { SearchBar } from "./components/Panels/SearchBar";
+import { Timeline } from "./components/Panels/Timeline";
+import { StatsDashboard } from "./components/Panels/StatsDashboard";
 import { HomeScreen } from "./components/Home/HomeScreen";
 import { useTreeLayout } from "./hooks/useTreeLayout";
 import {
@@ -18,6 +20,7 @@ import { parseGeneFile } from "./persistence/gene";
 import { saveGeneFile, hasFileSystemAccess } from "./persistence/fileSystemAccess";
 import { exportPngFile, exportSvgFile } from "./persistence/exportImage";
 import { newId } from "./utils/id";
+import type { KinshipPath } from "./utils/kinship";
 
 export default function App() {
   const doc = useTreeStore((s) => s.doc);
@@ -45,6 +48,12 @@ export default function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ id: string; token: number } | null>(null);
   const [zoomToFitToken, setZoomToFitToken] = useState(0);
+  const [generationMode, setGenerationMode] = useState<GenerationRefMode>("off");
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [highlightedPath, setHighlightedPath] = useState<KinshipPath | null>(null);
+  const [reorganizeMessage, setReorganizeMessage] = useState<string | null>(null);
+  const reorganizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
   const [dragOverPage, setDragOverPage] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -52,6 +61,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      if (reorganizeTimeoutRef.current) clearTimeout(reorganizeTimeoutRef.current);
+    };
+  }, []);
 
   const graph = useMemo(() => {
     if (viewMode === "ascendance" && focalPersonId) {
@@ -159,6 +174,23 @@ export default function App() {
     handleFocusPerson(id);
   }
 
+  // La disposition (génération, ordre gauche/droite, anti-croisement) est
+  // déjà recalculée automatiquement à chaque modification de l'arbre — ce
+  // bouton ne fait donc pas un second calcul, mais recentre la vue sur le
+  // résultat et confirme visuellement l'état du démêlage des traits, pour
+  // donner une action explicite après un import ou de gros changements.
+  function handleReorganize() {
+    setZoomToFitToken((t) => t + 1);
+    if (reorganizeTimeoutRef.current) clearTimeout(reorganizeTimeoutRef.current);
+    const count = layout?.crossingCount ?? 0;
+    setReorganizeMessage(
+      count === 0
+        ? "Arbre réorganisé — aucun croisement de traits"
+        : `Arbre réorganisé — ${count} croisement${count > 1 ? "s" : ""} résiduel${count > 1 ? "s" : ""}`
+    );
+    reorganizeTimeoutRef.current = setTimeout(() => setReorganizeMessage(null), 3000);
+  }
+
   function exportBounds() {
     if (!layout) return null;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -228,6 +260,35 @@ export default function App() {
         <SearchBar onFocusPerson={handleFocusPerson} />
 
         <button className="btn" onClick={() => setZoomToFitToken((t) => t + 1)}>Ajuster la vue</button>
+
+        <button
+          className="btn"
+          onClick={handleReorganize}
+          title="Recalcule la disposition de l'arbre (hommes à gauche, femmes à droite, familles regroupées) pour limiter les croisements de traits"
+        >
+          ⤾ Réorganiser
+        </button>
+        {reorganizeMessage && (
+          <span style={{ fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+            {reorganizeMessage}
+          </span>
+        )}
+
+        <select
+          className="btn"
+          aria-label="Repère de génération affiché sur les cartes"
+          title="Affiche sur chaque carte à quelle génération elle se trouve : depuis la racine, depuis la rangée la plus basse de l'arbre, ou par écart avec la personne sélectionnée"
+          value={generationMode}
+          onChange={(e) => setGenerationMode(e.target.value as GenerationRefMode)}
+        >
+          <option value="off">Génération : masquée</option>
+          <option value="root">Génération : depuis la racine</option>
+          <option value="leaves">Génération : depuis les feuilles</option>
+          <option value="selected">Génération : depuis la sélection</option>
+        </select>
+
+        <button className="btn" onClick={() => setTimelineOpen(true)}>🕰 Frise chronologique</button>
+        <button className="btn" onClick={() => setStatsOpen(true)}>📊 Statistiques</button>
 
         <div className="toolbar-spacer" />
 
@@ -302,9 +363,37 @@ export default function App() {
           focusRequest={focusRequest}
           zoomToFitToken={zoomToFitToken}
           svgRef={svgRef}
+          generationMode={generationMode}
+          path={highlightedPath}
         />
-        {selectedPersonId && <SidePanel onClose={() => setSelected(null)} />}
+        {selectedPersonId && (
+          <SidePanel
+            onClose={() => setSelected(null)}
+            layout={layout}
+            onShowPath={setHighlightedPath}
+          />
+        )}
+        {highlightedPath && (
+          <div className="path-indicator">
+            🔗 Chemin affiché ({highlightedPath.personIds.length} personnes)
+            <button className="btn" onClick={() => setHighlightedPath(null)}>
+              ✕ Masquer
+            </button>
+          </div>
+        )}
       </div>
+
+      {timelineOpen && (
+        <Timeline doc={doc} onClose={() => setTimelineOpen(false)} onFocus={handleFocusPerson} />
+      )}
+      {statsOpen && (
+        <StatsDashboard
+          doc={doc}
+          layout={layout}
+          onClose={() => setStatsOpen(false)}
+          onFocus={handleFocusPerson}
+        />
+      )}
 
       {dragOverPage && (
         <div

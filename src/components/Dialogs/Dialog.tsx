@@ -5,10 +5,14 @@ export function Dialog({
   title,
   onClose,
   children,
+  wide,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** Panneaux à contenu riche (liste, tableau…) plutôt qu'un simple
+   * formulaire : plus large que la boîte de dialogue standard. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -29,7 +33,7 @@ export function Dialog({
       }}
     >
       <div
-        className="dialog"
+        className={wide ? "dialog dialog-wide" : "dialog"}
         role="dialog"
         aria-modal="true"
         aria-label={title}

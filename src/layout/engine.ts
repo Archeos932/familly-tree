@@ -21,7 +21,7 @@ export function computeLayout(
   graph: TreeGraph,
   options: LayoutOptions
 ): LayoutResult {
-  const gens = assignGenerations(graph);
+  const gens = assignGenerations(graph, { avgGenerationGapYears: options.avgGenerationGapYears });
   const { virtualNodes, hopEdges } = computeVirtualNodes(graph, gens);
   const ordering = buildOrdering(graph, gens, virtualNodes, hopEdges, options.barycenterIterations);
   const coords = computeCoordinates(graph, gens, ordering, virtualNodes, hopEdges, options);
@@ -69,5 +69,6 @@ export function computeLayout(
     height: maxY - minY,
     generationCount: gens.generationCount,
     cutBackEdges: gens.cutBackEdges,
+    crossingCount: ordering.crossingCount,
   };
 }

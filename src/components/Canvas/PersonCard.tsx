@@ -24,6 +24,13 @@ export interface PersonCardProps {
    * sélectionnée (conjoint·e, parent, enfant) — halo discret pour aider à
    * suivre les liens dans un arbre chargé. */
   familyActive?: boolean;
+  /** fait partie du chemin de parenté actuellement mis en évidence (cf.
+   * "Lien de parenté avec…" dans le panneau de détails). */
+  onPath?: boolean;
+  /** repère de génération à afficher en médaillon (ex : "G2", "+3", "-1"),
+   * ou undefined pour ne rien afficher (repère désactivé). */
+  generationLabel?: string;
+  generationTitle?: string;
   onSelect: (id: string) => void;
   onOpenDetails: (id: string) => void;
   onHoverChange?: (hovering: boolean) => void;
@@ -35,6 +42,9 @@ export function PersonCard({
   selected,
   highlighted,
   familyActive,
+  onPath,
+  generationLabel,
+  generationTitle,
   onSelect,
   onOpenDetails,
   onHoverChange,
@@ -58,6 +68,7 @@ export function PersonCard({
         deceased ? "deceased" : "",
         highlighted ? "highlighted" : "",
         familyActive ? "family-active" : "",
+        onPath ? "on-path" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -142,6 +153,24 @@ export function PersonCard({
           {personYearsLabel(person)}
         </text>
       </g>
+      {generationLabel && (
+        <g
+          className="generation-badge"
+          transform={`translate(${w / 2 - 6 - generationLabel.length * 3} ${-h / 2 + 11})`}
+        >
+          <title>{generationTitle}</title>
+          <rect
+            x={-6 - generationLabel.length * 3}
+            y={-9}
+            width={12 + generationLabel.length * 6}
+            height={18}
+            rx={9}
+          />
+          <text textAnchor="middle" dominantBaseline="central" y={0.5}>
+            {generationLabel}
+          </text>
+        </g>
+      )}
     </g>
   );
 }

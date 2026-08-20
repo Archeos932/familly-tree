@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutResult } from "../../layout/types";
 import type { TreeDoc } from "../../store/treeStore";
+import type { KinshipPath } from "../../utils/kinship";
 import { PersonCard } from "./PersonCard";
 import { UnionNode } from "./UnionNode";
 import { EdgeLayer } from "./EdgeLayer";
 import { Minimap } from "./Minimap";
 import { useZoomPan, type ViewTransform } from "../../hooks/useZoomPan";
+
+export type GenerationRefMode = "off" | "root" | "leaves" | "selected";
 
 export interface CanvasProps {
   layout: LayoutResult | null;
@@ -18,6 +21,10 @@ export interface CanvasProps {
   focusRequest: { id: string; token: number } | null;
   zoomToFitToken: number;
   svgRef?: React.RefObject<SVGSVGElement | null>;
+  generationMode?: GenerationRefMode;
+  /** Chemin de parenté à mettre en évidence sur l'arbre (cf. panneau de
+   * détails, "Lien de parenté avec…"). */
+  path?: KinshipPath | null;
 }
 
 export function Canvas({
@@ -31,6 +38,8 @@ export function Canvas({
   focusRequest,
   zoomToFitToken,
   svgRef,
+  generationMode = "off",
+  path,
 }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const { view, setView, onWheel, onPointerDown, onPointerMove, onPointerUp, onTouchStart, onTouchMove, onTouchEnd, zoomBy, zoomToFit } =
@@ -68,6 +77,69 @@ export function Canvas({
     return set;
   }, [activeUnionIds, activePersonId]);
 
+  // Repère de génération affiché en médaillon sur chaque carte : "depuis la
+  // racine" (numéro absolu), "depuis les feuilles" (distance à la rangée la
+  // plus basse de tout l'arbre) ou "depuis la personne sélectionnée" (écart
+  // signé, 0 pour elle-même) — ce dernier mode reste vide tant que rien
+  // n'est sélectionné plutôt que de retomber sur un autre mode.
+  const generationInfo = useMemo(() => {
+    const map = new Map<string, { label: string; title: string }>();
+    if (!layout || generationMode === "off") return map;
+    const genCount = layout.generationCount;
+    let refGen: number | undefined;
+    if (generationMode === "selected") {
+      refGen = selectedId ? layout.nodes.find((n) => n.id === selectedId)?.generation : undefined;
+      if (refGen === undefined) return map;
+    }
+    for (const n of layout.nodes) {
+      if (n.kind !== "person") continue;
+      if (generationMode === "root") {
+        map.set(n.id, {
+          label: `G${n.generation}`,
+          title: `Génération ${n.generation} sur ${genCount} (depuis la racine)`,
+        });
+      } else if (generationMode === "leaves") {
+        const fromBottom = genCount - 1 - n.generation;
+        map.set(n.id, {
+          label: `G${fromBottom}`,
+          title: `${fromBottom} génération${fromBottom > 1 ? "s" : ""} au-dessus de la rangée la plus basse de l'arbre`,
+        });
+      } else if (generationMode === "selected" && refGen !== undefined) {
+        const delta = n.generation - refGen;
+        const label = delta === 0 ? "0" : delta > 0 ? `+${delta}` : `${delta}`;
+        const title =
+          delta === 0
+            ? "Même génération que la personne sélectionnée"
+            : delta > 0
+              ? `${delta} génération${delta > 1 ? "s" : ""} en dessous de la personne sélectionnée`
+              : `${-delta} génération${-delta > 1 ? "s" : ""} au-dessus de la personne sélectionnée`;
+        map.set(n.id, { label, title });
+      }
+    }
+    return map;
+  }, [layout, generationMode, selectedId]);
+
+  // Chemin de parenté à mettre en évidence : ensembles de nœuds/arêtes
+  // touchés, calculés une fois pour être réutilisés par le rendu des
+  // cartes/unions et par EdgeLayer. La clé d'arête `unionId::personId`
+  // correspond exactement au format des ids d'arêtes du moteur de layout
+  // (`partner:<union>:<personne>` / arêtes union→enfant), qu'elles soient
+  // directes ou fractionnées par des nœuds virtuels (mariage traversant
+  // plusieurs générations) — les deux extrémités de chaque tronçon du
+  // chemin sont donc couvertes sans avoir à connaître ce détail de routage.
+  const pathHighlight = useMemo(() => {
+    if (!path) return null;
+    const personIds = new Set(path.personIds);
+    const unionIds = new Set(path.unionIds);
+    const edgeKeys = new Set<string>();
+    for (let i = 0; i < path.unionIds.length; i++) {
+      const unionId = path.unionIds[i];
+      edgeKeys.add(`${unionId}::${path.personIds[i]}`);
+      edgeKeys.add(`${unionId}::${path.personIds[i + 1]}`);
+    }
+    return { personIds, unionIds, edgeKeys };
+  }, [path]);
+
   const bounds = useMemo(() => {
     if (!layout || layout.nodes.length === 0)
       return { minX: 0, minY: 0, width: 0, height: 0 };
@@ -97,6 +169,27 @@ export function Canvas({
     zoomToFit(bounds, wrap.clientWidth, wrap.clientHeight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomToFitToken]);
+
+  useEffect(() => {
+    if (!path || !layout) return;
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const pathNodes = layout.nodes.filter((n) => n.kind !== "virtual" && pathHighlight?.personIds.has(n.id));
+    if (pathNodes.length === 0) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of pathNodes) {
+      minX = Math.min(minX, n.x - n.width / 2);
+      maxX = Math.max(maxX, n.x + n.width / 2);
+      minY = Math.min(minY, n.y - n.height / 2);
+      maxY = Math.max(maxY, n.y + n.height / 2);
+    }
+    zoomToFit(
+      { minX, minY, width: maxX - minX, height: maxY - minY },
+      wrap.clientWidth,
+      wrap.clientHeight
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
 
   useEffect(() => {
     if (!focusRequest || !layout) return;
@@ -164,6 +257,7 @@ export function Canvas({
               edges={layout.edges}
               activePersonId={activePersonId}
               activeUnionIds={activeUnionIds}
+              pathEdgeKeys={pathHighlight?.edgeKeys}
             />
           )}
           {visibleNodes.map((n) => {
@@ -178,6 +272,7 @@ export function Canvas({
                   union={union}
                   selected={selectedId === n.id}
                   highlighted={activeUnionIds.has(n.id)}
+                  onPath={!!pathHighlight?.unionIds.has(n.id)}
                   onSelect={onSelect}
                   onHoverChange={(hovering) => setHoveredId(hovering ? n.id : null)}
                 />
@@ -185,6 +280,7 @@ export function Canvas({
             }
             const person = doc.persons[n.id];
             if (!person) return null;
+            const genInfo = generationInfo.get(n.id);
             return (
               <PersonCard
                 key={n.id}
@@ -193,6 +289,9 @@ export function Canvas({
                 selected={selectedId === n.id}
                 highlighted={highlightedIds.has(n.id)}
                 familyActive={familyPersonIds.has(n.id) && n.id !== activePersonId}
+                onPath={!!pathHighlight?.personIds.has(n.id)}
+                generationLabel={genInfo?.label}
+                generationTitle={genInfo?.title}
                 onSelect={onSelect}
                 onOpenDetails={onOpenDetails}
                 onHoverChange={(hovering) => setHoveredId(hovering ? n.id : null)}

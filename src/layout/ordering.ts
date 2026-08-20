@@ -33,6 +33,10 @@ export interface RowBlock {
 export interface OrderingResult {
   rows: RowBlock[][];
   blockOfNode: Map<string, RowBlock>;
+  /** Nombre exact de croisements résiduels entre traits union→enfant (au
+   * niveau bloc) dans l'agencement final retenu — 0 si l'arbre a pu être
+   * dessiné sans aucun trait qui en croise un autre. */
+  crossingCount: number;
 }
 
 function linearizeGroup(
@@ -293,16 +297,36 @@ export function buildOrdering(
     if (rows[0]) rows[0] = row0Order;
   }
 
-  const outgoing = new Map<string, string[]>(); // blockId -> [childBlockId,...] via hop edges
-  const incoming = new Map<string, string[]>(); // blockId -> [parentBlockId,...]
+  // Référence enrichie d'une arête bloc -> bloc voisin : on garde le nœud
+  // précis (personId/unionId) auquel elle s'accroche dans le bloc voisin,
+  // pas seulement l'id du bloc. Sert à départager deux blocs qui tirent
+  // vers exactement la même cible (ex : la famille du père ET celle de la
+  // mère d'un même couple, qui pointent toutes deux vers CE couple) en
+  // regardant de quel côté (gauche = mari, droite = épouse, cf.
+  // sexeSideRank) chacun s'y accroche, au lieu de trancher arbitrairement
+  // par ordre d'apparition dans le fichier.
+  interface BlockEdgeRef {
+    blockId: string;
+    nodeId: string;
+    /** vrai si cette arête correspond au lien de filiation "de sang"
+     * retenu comme référence pour ce bloc (primaryParentUnionId) plutôt
+     * qu'à un lien de belle-famille. Uniquement pertinent pour `incoming`. */
+    isPrimary: boolean;
+  }
+  const outgoing = new Map<string, BlockEdgeRef[]>(); // blockId -> [{blockId: childBlockId, nodeId: childPersonId}]
+  const incoming = new Map<string, BlockEdgeRef[]>(); // blockId -> [{blockId: parentBlockId, nodeId: parentUnionId}]
   for (const edge of hopEdges) {
     const fromBlock = blockOfNode.get(edge.fromId);
     const toBlock = blockOfNode.get(edge.toId);
     if (!fromBlock || !toBlock) continue;
     if (!outgoing.has(fromBlock.id)) outgoing.set(fromBlock.id, []);
-    outgoing.get(fromBlock.id)!.push(toBlock.id);
+    outgoing.get(fromBlock.id)!.push({ blockId: toBlock.id, nodeId: edge.toId, isPrimary: false });
     if (!incoming.has(toBlock.id)) incoming.set(toBlock.id, []);
-    incoming.get(toBlock.id)!.push(fromBlock.id);
+    incoming.get(toBlock.id)!.push({
+      blockId: fromBlock.id,
+      nodeId: edge.fromId,
+      isPrimary: edge.unionId === toBlock.primaryParentUnionId,
+    });
   }
 
   function indexMap(row: RowBlock[]): Map<string, number> {
@@ -311,7 +335,27 @@ export function buildOrdering(
     return m;
   }
 
-  function sweep(rowIdx: number, neighborMap: Map<string, number>, refs: Map<string, string[]>) {
+  /** Rang gauche→droite (0..1) d'un nœud à l'intérieur de son bloc — sert à
+   * savoir de quel côté (mari/épouse, aîné/cadet…) un bloc voisin s'y
+   * accroche. */
+  function localRank(blockId: string, nodeId: string): number {
+    const block = blocksById.get(blockId);
+    if (!block || block.order.length <= 1) return 0.5;
+    const idx = block.order.indexOf(nodeId);
+    if (idx < 0) return 0.5;
+    return idx / (block.order.length - 1);
+  }
+
+  /** Poids d'un lien de filiation "de sang" (primaryParentUnionId) par
+   * rapport à un lien de belle-famille dans le calcul du barycentre — sans
+   * ça, un couple dont les deux membres ont des parents connus à la même
+   * génération se retrouve tiré à mi-chemin entre sa propre fratrie et sa
+   * belle-famille au lieu de rester avec ses frères et sœurs (même logique
+   * que PRIMARY_PARENT_WEIGHT dans coordinates.ts, appliquée ici au tri
+   * discret des blocs plutôt qu'aux coordonnées continues). */
+  const PRIMARY_PARENT_ORDER_WEIGHT = 8;
+
+  function sweep(rowIdx: number, neighborMap: Map<string, number>, refs: Map<string, BlockEdgeRef[]>) {
     const row = rows[rowIdx];
     if (!row) return;
     // Un bloc sans aucun lien vers la rangée voisine (personne isolée,
@@ -326,19 +370,38 @@ export function buildOrdering(
     const movableIndices: number[] = [];
     row.forEach((b, i) => {
       const neighbors = refs.get(b.id) ?? [];
-      const positions = neighbors
-        .map((n) => neighborMap.get(n))
-        .filter((v): v is number => v !== undefined);
-      if (positions.length > 0) {
-        barycenter.set(b.id, positions.reduce((a, c) => a + c, 0) / positions.length);
+      const weighted: { pos: number; w: number }[] = [];
+      for (const nb of neighbors) {
+        const pos = neighborMap.get(nb.blockId);
+        if (pos === undefined) continue;
+        weighted.push({ pos, w: nb.isPrimary ? PRIMARY_PARENT_ORDER_WEIGHT : 1 });
+      }
+      if (weighted.length > 0) {
+        const totalW = weighted.reduce((a, c) => a + c.w, 0);
+        barycenter.set(b.id, weighted.reduce((a, c) => a + c.pos * c.w, 0) / totalW);
         movableIndices.push(i);
       }
     });
+    // Départage des barycentres identiques (ou quasi) : deux blocs qui
+    // tirent vers la même cible — typiquement la famille du père et celle
+    // de la mère d'un même couple — sont ordonnés selon le côté (mari à
+    // gauche / épouse à droite) où chacun s'accroche dans le(s) bloc(s)
+    // voisin(s), pour que "la famille du père reste à gauche, celle de la
+    // mère à droite" se vérifie à CHAQUE génération, de façon récursive,
+    // et non seulement selon l'ordre d'apparition dans le fichier.
+    function attachmentSideKey(blockId: string): number {
+      const neighbors = refs.get(blockId) ?? [];
+      if (neighbors.length === 0) return 0.5;
+      const ranks = neighbors.map((nb) => localRank(nb.blockId, nb.nodeId));
+      return ranks.reduce((a, c) => a + c, 0) / ranks.length;
+    }
     if (movableIndices.length > 1) {
       const movableBlocks = movableIndices.map((i) => row[i]);
       movableBlocks.sort((a, b) => {
         const diff = barycenter.get(a.id)! - barycenter.get(b.id)!;
         if (Math.abs(diff) > 1e-9) return diff;
+        const sideDiff = attachmentSideKey(a.id) - attachmentSideKey(b.id);
+        if (Math.abs(sideDiff) > 1e-9) return sideDiff;
         return a.tieKey - b.tieKey;
       });
       movableIndices.forEach((slot, k) => {
@@ -392,7 +455,7 @@ export function buildOrdering(
 
   restoreOrder(rows, blocksById, bestSnapshot);
 
-  return { rows, blockOfNode };
+  return { rows, blockOfNode, crossingCount: bestCrossings };
 }
 
 /** Copie l'ordre courant des blocs de chaque rangée (juste leurs ids), pour
@@ -413,15 +476,15 @@ function restoreOrder(
 
 /** Nombre total de croisements entre arêtes (au niveau bloc) sur
  * l'ensemble des paires de rangées adjacentes, pour l'agencement courant. */
-function countTotalCrossings(rows: RowBlock[][], incoming: Map<string, string[]>): number {
+function countTotalCrossings(rows: RowBlock[][], incoming: Map<string, { blockId: string }[]>): number {
   let total = 0;
   for (let r = 1; r < rows.length; r++) {
     const upIndex = new Map<string, number>();
     rows[r - 1].forEach((b, i) => upIndex.set(b.id, i));
     const edges: [number, number][] = [];
     rows[r].forEach((b, downPos) => {
-      for (const upId of incoming.get(b.id) ?? []) {
-        const upPos = upIndex.get(upId);
+      for (const up of incoming.get(b.id) ?? []) {
+        const upPos = upIndex.get(up.blockId);
         if (upPos !== undefined) edges.push([upPos, downPos]);
       }
     });
@@ -456,26 +519,17 @@ function getSuperUnits(row: RowBlock[]): RowBlock[][] {
   return units;
 }
 
-function flattenRowIndex(row: RowBlock[]): Map<string, number> {
-  const m = new Map<string, number>();
-  let i = 0;
-  for (const b of row) for (const id of b.order) m.set(id, i++);
-  return m;
-}
-
-/** Positions (dans la rangée voisine) des nœuds reliés à cette unité. */
+/** Positions (dans la rangée voisine) des blocs reliés à cette unité. */
 function unitNeighborPositions(
   unit: RowBlock[],
-  neighborsOf: Map<string, string[]>,
+  neighborsOf: Map<string, { blockId: string }[]>,
   positionIndex: Map<string, number>
 ): number[] {
   const out: number[] = [];
   for (const b of unit) {
-    for (const id of b.order) {
-      for (const n of neighborsOf.get(id) ?? []) {
-        const p = positionIndex.get(n);
-        if (p !== undefined) out.push(p);
-      }
+    for (const nb of neighborsOf.get(b.id) ?? []) {
+      const p = positionIndex.get(nb.blockId);
+      if (p !== undefined) out.push(p);
     }
   }
   return out;
@@ -492,16 +546,21 @@ function countCrossingPairs(leftPositions: number[], rightPositions: number[]): 
 
 function transposeRefine(
   rows: RowBlock[][],
-  incoming: Map<string, string[]>,
-  outgoing: Map<string, string[]>,
+  incoming: Map<string, { blockId: string }[]>,
+  outgoing: Map<string, { blockId: string }[]>,
   maxPasses = 16
 ) {
+  function indexMap(row: RowBlock[]): Map<string, number> {
+    const m = new Map<string, number>();
+    row.forEach((b, i) => m.set(b.id, i));
+    return m;
+  }
   for (let pass = 0; pass < maxPasses; pass++) {
     let improved = false;
     for (let r = 0; r < rows.length; r++) {
-      const upIndex = r > 0 ? flattenRowIndex(rows[r - 1]) : new Map<string, number>();
+      const upIndex = r > 0 ? indexMap(rows[r - 1]) : new Map<string, number>();
       const downIndex =
-        r < rows.length - 1 ? flattenRowIndex(rows[r + 1]) : new Map<string, number>();
+        r < rows.length - 1 ? indexMap(rows[r + 1]) : new Map<string, number>();
       const units = getSuperUnits(rows[r]);
 
       for (let i = 0; i < units.length - 1; i++) {

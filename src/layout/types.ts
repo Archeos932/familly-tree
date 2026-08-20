@@ -18,6 +18,10 @@ export interface LayoutOptions {
   unionNodeSize?: number;
   /** Nombre d'itérations de barycentre pour la minimisation des croisements. */
   barycenterIterations?: number;
+  /** Écart moyen (années) supposé entre deux générations, utilisé pour
+   * estimer combien de générations non renseignées manquent au-dessus d'une
+   * branche peu documentée (cf. generations.ts). */
+  avgGenerationGapYears?: number;
 }
 
 export type NodeKind = "person" | "union" | "virtual";
@@ -62,6 +66,9 @@ export interface LayoutResult {
   generationCount: number;
   /** Arêtes de filiation formant un cycle (mariage consanguin) détectées et coupées. */
   cutBackEdges: { unionId: string; childId: string }[];
+  /** Nombre exact de croisements résiduels entre traits union→enfant dans
+   * l'agencement retenu (0 = arbre entièrement démêlé). */
+  crossingCount: number;
 }
 
 export interface TreeGraph {

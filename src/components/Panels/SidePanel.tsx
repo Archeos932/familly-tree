@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTreeStore, getAncestorIds } from "../../store/treeStore";
 import { AddParentsDialog } from "../Dialogs/AddParentsDialog";
 import { AddSiblingDialog } from "../Dialogs/AddSiblingDialog";
@@ -6,7 +6,127 @@ import { AddSpouseDialog } from "../Dialogs/AddSpouseDialog";
 import { AddChildDialog } from "../Dialogs/AddChildDialog";
 import { ConfirmDialog } from "../Dialogs/ConfirmDialog";
 import { PersonRefPicker } from "../Dialogs/PersonRefPicker";
-import type { PersonRef } from "../../store/treeStore";
+import type { PersonRef, TreeDoc } from "../../store/treeStore";
+import type { LayoutResult } from "../../layout/types";
+import { fuzzyScore } from "../../utils/fuzzy";
+import { computeRelationship, type KinshipPath } from "../../utils/kinship";
+
+/** Situe une personne dans la profondeur de l'arbre : sa génération absolue
+ * (depuis la racine), sa distance à la rangée la plus basse de tout l'arbre,
+ * et — au choix — l'écart de génération avec une autre personne recherchée
+ * à la volée. */
+function GenerationInfo({
+  personId,
+  doc,
+  layout,
+  onShowPath,
+}: {
+  personId: string;
+  doc: TreeDoc;
+  layout: LayoutResult | null;
+  onShowPath: (path: KinshipPath) => void;
+}) {
+  const [compareQuery, setCompareQuery] = useState("");
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareId, setCompareId] = useState<string | null>(null);
+
+  const compareResults = useMemo(() => {
+    if (compareQuery.trim().length === 0) return [];
+    return Object.values(doc.persons)
+      .filter((p) => p.id !== personId)
+      .map((p) => ({ p, score: fuzzyScore(compareQuery, `${p.prénom} ${p.nom}`) }))
+      .filter((r): r is { p: (typeof doc.persons)[string]; score: number } => r.score !== null)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8);
+  }, [doc.persons, compareQuery, personId]);
+
+  if (!layout) return null;
+  const node = layout.nodes.find((n) => n.id === personId);
+  if (!node) return null;
+  const genCount = layout.generationCount;
+  const fromBottom = genCount - 1 - node.generation;
+  const comparePerson = compareId ? doc.persons[compareId] : null;
+  const compareNode = compareId ? layout.nodes.find((n) => n.id === compareId) : null;
+  const delta = compareNode ? compareNode.generation - node.generation : null;
+  const relationship = compareId ? computeRelationship(doc, personId, compareId) : null;
+
+  return (
+    <div
+      style={{
+        fontSize: 12,
+        color: "var(--text-muted)",
+        border: "1px solid var(--border)",
+        borderRadius: 8,
+        padding: 8,
+        marginBottom: 4,
+      }}
+    >
+      <div>
+        Génération <strong style={{ color: "var(--text)" }}>{node.generation}</strong> sur {genCount} (depuis la racine)
+      </div>
+      <div>
+        {fromBottom} génération{fromBottom !== 1 ? "s" : ""} au-dessus de la rangée la plus basse de l'arbre
+      </div>
+      <div style={{ marginTop: 6, position: "relative" }}>
+        <input
+          placeholder="Lien de parenté avec…"
+          value={comparePerson ? `${comparePerson.prénom} ${comparePerson.nom}` : compareQuery}
+          onChange={(e) => {
+            setCompareId(null);
+            setCompareQuery(e.target.value);
+            setCompareOpen(true);
+          }}
+          onFocus={() => setCompareOpen(true)}
+          onBlur={() => setTimeout(() => setCompareOpen(false), 150)}
+        />
+        {compareOpen && compareResults.length > 0 && (
+          <div className="search-results" style={{ position: "static", marginTop: 4 }}>
+            {compareResults.map(({ p }) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setCompareId(p.id);
+                  setCompareQuery("");
+                  setCompareOpen(false);
+                }}
+              >
+                {p.prénom} {p.nom}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {comparePerson && relationship && (
+        <div style={{ marginTop: 4 }}>
+          <strong style={{ color: "var(--text)" }}>
+            {comparePerson.prénom} {comparePerson.nom}
+          </strong>{" "}
+          : {relationship.label.toLowerCase()}
+          {relationship.detail && ` (${relationship.detail})`}
+        </div>
+      )}
+      {comparePerson && delta !== null && (
+        <div style={{ marginTop: 2 }}>
+          {delta === 0
+            ? `Même génération.`
+            : delta > 0
+              ? `${delta} génération${delta > 1 ? "s" : ""} plus bas (plus jeune) dans l'arbre.`
+              : `${-delta} génération${-delta > 1 ? "s" : ""} plus haut (plus ancien) dans l'arbre.`}
+        </div>
+      )}
+      {comparePerson && relationship?.path && (
+        <button
+          className="btn"
+          style={{ marginTop: 6, fontSize: 12, padding: "4px 8px" }}
+          onClick={() => onShowPath(relationship.path!)}
+        >
+          🔗 Afficher le chemin sur l'arbre
+        </button>
+      )}
+    </div>
+  );
+}
 
 type DialogKind =
   | "parents"
@@ -18,7 +138,15 @@ type DialogKind =
   | "confirmAncestorsDeceased"
   | null;
 
-export function SidePanel({ onClose }: { onClose: () => void }) {
+export function SidePanel({
+  onClose,
+  layout,
+  onShowPath,
+}: {
+  onClose: () => void;
+  layout: LayoutResult | null;
+  onShowPath: (path: KinshipPath) => void;
+}) {
   const doc = useTreeStore((s) => s.doc);
   const selectedId = useTreeStore((s) => s.selectedPersonId);
   const setSelected = useTreeStore((s) => s.setSelected);
@@ -42,6 +170,8 @@ export function SidePanel({ onClose }: { onClose: () => void }) {
           <h2>{person.prénom} {person.nom || ""}</h2>
           <button className="btn" onClick={onClose} aria-label="Fermer le panneau">✕</button>
         </div>
+
+        <GenerationInfo personId={person.id} doc={doc} layout={layout} onShowPath={onShowPath} />
 
         <div className="field-row">
           Prénom

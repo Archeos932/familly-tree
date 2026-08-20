@@ -646,6 +646,36 @@ describe("computeLayout - ordre gauche/droite déterministe (pas d'id aléatoire
     assertNoOverlap(result);
   });
 
+  it("place la famille du mari à gauche et celle de l'épouse à droite même si l'ordre déclaré dit l'inverse", () => {
+    // Deux familles indépendantes à la même génération, dont un enfant de
+    // chacune se marient : les deux blocs de grands-parents tirent tous les
+    // deux vers ce même couple (même barycentre exact), donc rien ne les
+    // départage sauf leur position (mari/épouse) dans le couple qu'ils
+    // rejoignent. On déclare exprès la famille de l'ÉPOUSE en premier dans
+    // le fichier pour vérifier que ce n'est plus l'ordre d'apparition qui
+    // tranche.
+    const graph: TreeGraph = {
+      persons: [
+        person("gpMereM", { sexe: "M" }),
+        person("gpMereF", { sexe: "F" }),
+        person("gpPereM", { sexe: "M" }),
+        person("gpPereF", { sexe: "F" }),
+        person("epouse", { sexe: "F" }),
+        person("mari", { sexe: "M" }),
+      ],
+      unions: [
+        union("uMere", ["gpMereM", "gpMereF"], ["epouse"]),
+        union("uPere", ["gpPereM", "gpPereF"], ["mari"]),
+        union("uCouple", ["mari", "epouse"]),
+      ],
+    };
+    const result = layout(graph);
+    const x = (id: string) => result.nodes.find((n) => n.id === id)!.x;
+    expect(x("uPere")).toBeLessThan(x("uMere"));
+    assertNoOverlap(result);
+    expect(countCrossings(result, graph)).toBe(0);
+  });
+
   it("garde une branche proche de ses propres parents malgré un mariage croisé avec une autre famille (cousins)", () => {
     // Deux familles indépendantes ; l'un des enfants de chaque famille se
     // marient entre eux (cousins). Le bloc marié a donc un tirage vers ses
@@ -674,5 +704,77 @@ describe("computeLayout - ordre gauche/droite déterministe (pas d'id aléatoire
     const distToInLaws = Math.abs(x("enfantA") - x("uB"));
     expect(distToOwnParents).toBeLessThan(distToInLaws);
     assertNoOverlap(result);
+  });
+});
+
+describe("computeLayout - plancher chronologique (branches peu documentées)", () => {
+  it("pousse une branche racine peu documentée vers le bas pour rejoindre ses contemporain·e·s connu·e·s ailleurs dans l'arbre", () => {
+    // Branche 1 : lignée bien documentée sur 4 générations, ~30 ans d'écart
+    // à chaque fois (1600, 1630, 1660, 1690). Branche 2 : une seule personne
+    // isolée, SANS aucun parent connu ("je laisse rien"), mais née la même
+    // année que le dernier maillon de la branche 1 (1690). Sans plancher
+    // chronologique, cette personne isolée atterrirait en génération 0
+    // (tout en haut) alors qu'elle est contemporaine de la génération 3.
+    const graph: TreeGraph = {
+      persons: [
+        person("r1", { dateNaissance: "1600-01-01" }),
+        person("g1", { dateNaissance: "1630-01-01" }),
+        person("g2", { dateNaissance: "1660-01-01" }),
+        person("g3", { dateNaissance: "1690-01-01" }),
+        person("isolee", { dateNaissance: "1690-06-01" }),
+      ],
+      unions: [
+        union("u1", ["r1"], ["g1"]),
+        union("u2", ["g1"], ["g2"]),
+        union("u3", ["g2"], ["g3"]),
+      ],
+    };
+    const result = layout(graph);
+    const gen = (id: string) => result.nodes.find((n) => n.id === id)!.generation;
+    expect(gen("isolee")).toBe(gen("g3"));
+    assertNoOverlap(result);
+  });
+
+  it("ne modifie rien quand les branches sont déjà contemporaines (écart bien inférieur à une génération)", () => {
+    const graph: TreeGraph = {
+      persons: [
+        person("r1", { dateNaissance: "1900-01-01" }),
+        person("enfant", { dateNaissance: "1930-01-01" }),
+        person("isolee", { dateNaissance: "1905-01-01" }),
+      ],
+      unions: [union("u1", ["r1"], ["enfant"])],
+    };
+    const result = layout(graph);
+    const gen = (id: string) => result.nodes.find((n) => n.id === id)!.generation;
+    expect(gen("isolee")).toBe(0);
+    expect(gen("r1")).toBe(0);
+    expect(gen("enfant")).toBe(1);
+  });
+
+  it("ne fait jamais remonter un enfant au niveau ou au-dessus de son parent, même avec des dates de naissance incohérentes", () => {
+    // Dates volontairement absurdes (l'enfant "né" bien avant son parent) :
+    // le plancher chronologique ne doit jamais l'emporter sur la contrainte
+    // structurelle stricte "enfant = parent + 1 au minimum".
+    const graph: TreeGraph = {
+      persons: [
+        person("parent", { dateNaissance: "1990-01-01" }),
+        person("enfant", { dateNaissance: "1600-01-01" }),
+      ],
+      unions: [union("u1", ["parent"], ["enfant"])],
+    };
+    const result = layout(graph);
+    const gen = (id: string) => result.nodes.find((n) => n.id === id)!.generation;
+    expect(gen("enfant")).toBeGreaterThan(gen("parent"));
+    assertNoOverlap(result);
+  });
+
+  it("ne pousse pas une branche vers le bas quand aucune date n'est connue nulle part dans l'arbre", () => {
+    const graph: TreeGraph = {
+      persons: [person("a"), person("b"), person("isolee")],
+      unions: [union("u1", ["a"], ["b"])],
+    };
+    const result = layout(graph);
+    const gen = (id: string) => result.nodes.find((n) => n.id === id)!.generation;
+    expect(gen("isolee")).toBe(0);
   });
 });

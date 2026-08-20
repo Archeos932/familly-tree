@@ -18,6 +18,7 @@
   --edge: #b2b2a8;
   --edge-dashed: #b57;
   --edge-active: var(--accent);
+  --path: #2f9e44;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
   --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.1), 0 6px 18px rgba(0, 0, 0, 0.1);
   --danger: #b23a3a;
@@ -46,6 +47,7 @@
   --edge: #4a4c52;
   --edge-dashed: #c77;
   --edge-active: var(--accent);
+  --path: #4cc26c;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.35);
   --card-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.45), 0 8px 22px rgba(0, 0, 0, 0.4);
   --danger: #e07070;
@@ -160,6 +162,28 @@ button {
   min-height: 0;
 }
 
+.path-indicator {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--path);
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  font-size: 12px;
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+}
+.path-indicator .btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
 .canvas-wrap {
   flex: 1;
   position: relative;
@@ -212,6 +236,16 @@ button {
 
 .edge-path.active.dashed {
   stroke: var(--edge-active);
+}
+
+.edge-path.on-path {
+  stroke: var(--path);
+  stroke-width: 3;
+  opacity: 1;
+}
+.edge-path.on-path.dashed {
+  stroke: var(--path);
+  stroke-dasharray: none;
 }
 
 /* --- nœud d'union : losange plein (mariage), creux (union libre),
@@ -267,6 +301,12 @@ button {
   filter: drop-shadow(0 0 3px var(--accent));
 }
 
+.union-node.on-path .union-shape {
+  stroke: var(--path);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 3px var(--path));
+}
+
 /* --- carte personne --- */
 
 .person-card {
@@ -297,6 +337,12 @@ button {
   stroke: var(--accent);
   stroke-width: 1.5;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1)) drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent));
+}
+
+.person-card.on-path rect.card-bg {
+  stroke: var(--path);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14)) drop-shadow(0 0 0 2px color-mix(in srgb, var(--path) 25%, transparent));
 }
 
 .person-card .mourning-ribbon {
@@ -337,6 +383,22 @@ button {
 
 .person-card .twin-marker {
   fill: var(--accent);
+}
+
+.person-card .generation-badge rect {
+  fill: var(--surface-2);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.person-card .generation-badge text {
+  fill: var(--text-muted);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.person-card.selected .generation-badge rect {
+  fill: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  stroke: var(--accent);
 }
 
 .person-card.highlighted rect.card-bg {
@@ -471,6 +533,116 @@ button {
 .dialog h3 {
   margin: 0;
   font-size: 16px;
+}
+
+.dialog.dialog-wide {
+  width: 680px;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: 110px 92px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+}
+.timeline-row:hover,
+.timeline-row:focus-visible {
+  background: var(--surface-2);
+}
+.timeline-date {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.timeline-kind {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+.timeline-kind-naissance { color: var(--accent); }
+.timeline-kind-deces { color: var(--mourning); }
+.timeline-label {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.stat-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.1;
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.stat-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.stat-top-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+.stat-top-list li {
+  display: grid;
+  grid-template-columns: 80px 1fr 24px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.stat-top-label {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-top-bar-wrap {
+  background: var(--surface-2);
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+}
+.stat-top-bar {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.stat-top-count {
+  color: var(--text-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .choice-list {

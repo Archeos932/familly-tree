@@ -6,6 +6,8 @@ export interface UnionNodeProps {
   union: Union;
   selected: boolean;
   highlighted: boolean;
+  /** fait partie du chemin de parenté actuellement mis en évidence. */
+  onPath?: boolean;
   onSelect: (id: string) => void;
   onHoverChange?: (hovering: boolean) => void;
 }
@@ -22,6 +24,7 @@ export function UnionNode({
   union,
   selected,
   highlighted,
+  onPath,
   onSelect,
   onHoverChange,
 }: UnionNodeProps) {
@@ -41,6 +44,7 @@ export function UnionNode({
         `union-type-${union.type.replace(/\s+/g, "-")}`,
         selected ? "selected" : "",
         highlighted ? "highlighted" : "",
+        onPath ? "on-path" : "",
       ]
         .filter(Boolean)
         .join(" ")}
