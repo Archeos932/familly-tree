@@ -194,6 +194,22 @@ export default function App() {
     setTimeout(() => setHighlightedIds(new Set()), 2500);
   }
 
+  // Après une action qui ajoute quelqu'un (parents/frère-sœur/conjoint·e/
+  // enfant depuis le panneau de détails), on s'assure que la vue montre bien
+  // le nouveau nœud — sans changer la sélection ni fermer le panneau en
+  // cours, contrairement à handleFocusPerson (utilisé par la recherche).
+  function handleRevealNode(id: string) {
+    setFocusRequest({ id, token: Date.now() });
+    setHighlightedIds((prev) => new Set(prev).add(id));
+    setTimeout(() => {
+      setHighlightedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 2500);
+  }
+
   function handleCreateRoot() {
     const id = addRootPerson({ prénom: "Nouvelle", nom: "Personne" });
     handleFocusPerson(id);
@@ -398,6 +414,7 @@ export default function App() {
             onClose={() => setSelected(null)}
             layout={layout}
             onShowPath={setHighlightedPath}
+            onReveal={handleRevealNode}
           />
         )}
         {highlightedPath && (
@@ -422,7 +439,9 @@ export default function App() {
         />
       )}
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
-      {mapOpen && <MapView doc={doc} onClose={() => setMapOpen(false)} onFocus={handleFocusPerson} />}
+      {mapOpen && (
+        <MapView doc={doc} layout={layout} onClose={() => setMapOpen(false)} onFocus={handleFocusPerson} />
+      )}
 
       {dragOverPage && (
         <div

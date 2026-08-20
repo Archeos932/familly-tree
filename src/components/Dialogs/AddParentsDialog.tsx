@@ -7,9 +7,11 @@ import type { TypeUnion } from "../../types/model";
 export function AddParentsDialog({
   personId,
   onClose,
+  onCreated,
 }: {
   personId: string;
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const doc = useTreeStore((s) => s.doc);
   const addParents = useTreeStore((s) => s.addParents);
@@ -21,7 +23,8 @@ export function AddParentsDialog({
 
   function submit() {
     try {
-      addParents(personId, parentA, hasSecondParent ? parentB : null, type);
+      const unionId = addParents(personId, parentA, hasSecondParent ? parentB : null, type);
+      onCreated?.(unionId);
       onClose();
     } catch (e) {
       setError((e as Error).message);

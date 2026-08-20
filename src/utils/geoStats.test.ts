@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { groupByBirthPlace } from "./geoStats";
+import {
+  buildMigrationEdges,
+  computeClusterBounds,
+  generationColor,
+  groupByBirthPlace,
+} from "./geoStats";
 import type { TreeDoc } from "../store/treeStore";
-import type { Person } from "../types/model";
+import type { Person, Union } from "../types/model";
 
 function p(over: Partial<Person> & { id: string }): Person {
   return {
@@ -15,10 +20,23 @@ function p(over: Partial<Person> & { id: string }): Person {
   };
 }
 
-function makeDoc(persons: Person[]): Pick<TreeDoc, "persons"> {
+function makeDoc(
+  persons: Person[],
+  unionsInput: [string, string[], string[]?][] = []
+): Pick<TreeDoc, "persons" | "unions"> {
   const rec: Record<string, Person> = {};
   for (const person of persons) rec[person.id] = person;
-  return { persons: rec };
+  const unions: Record<string, Union> = {};
+  for (const [id, partenaires, enfants = []] of unionsInput) {
+    unions[id] = {
+      id,
+      partenaires,
+      type: "mariage",
+      enfants: enfants.map((e) => ({ personId: e, lien: "biologique" })),
+    };
+    for (const cid of enfants) rec[cid].unionParentale = id;
+  }
+  return { persons: rec, unions };
 }
 
 describe("groupByBirthPlace", () => {
@@ -38,5 +56,94 @@ describe("groupByBirthPlace", () => {
   it("ignore les personnes sans lieu de naissance renseigné", () => {
     const doc = makeDoc([p({ id: "a" }), p({ id: "b", lieuNaissance: "  " })]);
     expect(groupByBirthPlace(doc)).toEqual([]);
+  });
+});
+
+describe("buildMigrationEdges", () => {
+  it("relie le lieu de naissance d'un parent à celui de son enfant quand ils diffèrent", () => {
+    const doc = makeDoc(
+      [
+        p({ id: "parent", lieuNaissance: "Lyon" }),
+        p({ id: "enfant", lieuNaissance: "Paris" }),
+      ],
+      [["u1", ["parent"], ["enfant"]]]
+    );
+    const geocoded = new Map([
+      ["Lyon", { lat: 45.76, lon: 4.84 }],
+      ["Paris", { lat: 48.85, lon: 2.35 }],
+    ]);
+    const edges = buildMigrationEdges(doc, geocoded);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ fromPlace: "Lyon", toPlace: "Paris", childId: "enfant" });
+  });
+
+  it("ne crée aucun trajet quand parent et enfant sont nés au même endroit", () => {
+    const doc = makeDoc(
+      [p({ id: "parent", lieuNaissance: "Lyon" }), p({ id: "enfant", lieuNaissance: "Lyon" })],
+      [["u1", ["parent"], ["enfant"]]]
+    );
+    const geocoded = new Map([["Lyon", { lat: 45.76, lon: 4.84 }]]);
+    expect(buildMigrationEdges(doc, geocoded)).toEqual([]);
+  });
+
+  it("ignore les lieux non (encore) géolocalisés", () => {
+    const doc = makeDoc(
+      [p({ id: "parent", lieuNaissance: "Lyon" }), p({ id: "enfant", lieuNaissance: "Paris" })],
+      [["u1", ["parent"], ["enfant"]]]
+    );
+    expect(buildMigrationEdges(doc, new Map())).toEqual([]);
+  });
+
+  it("crée deux trajets quand les deux parents sont nés dans des lieux différents de l'enfant", () => {
+    const doc = makeDoc(
+      [
+        p({ id: "pere", lieuNaissance: "Lyon" }),
+        p({ id: "mere", lieuNaissance: "Madrid" }),
+        p({ id: "enfant", lieuNaissance: "Paris" }),
+      ],
+      [["u1", ["pere", "mere"], ["enfant"]]]
+    );
+    const geocoded = new Map([
+      ["Lyon", { lat: 45.76, lon: 4.84 }],
+      ["Madrid", { lat: 40.42, lon: -3.7 }],
+      ["Paris", { lat: 48.85, lon: 2.35 }],
+    ]);
+    expect(buildMigrationEdges(doc, geocoded)).toHaveLength(2);
+  });
+});
+
+describe("computeClusterBounds", () => {
+  it("renvoie null pour une liste vide", () => {
+    expect(computeClusterBounds([])).toBeNull();
+  });
+
+  it("centre la fenêtre sur le point unique avec une taille minimale non dégénérée", () => {
+    const bounds = computeClusterBounds([{ lat: 48.85, lon: 2.35, weight: 5 }])!;
+    expect(bounds.minLat).toBeLessThan(48.85);
+    expect(bounds.maxLat).toBeGreaterThan(48.85);
+    expect(bounds.minLon).toBeLessThan(2.35);
+    expect(bounds.maxLon).toBeGreaterThan(2.35);
+  });
+
+  it("n'est pas dilué par un unique point très éloigné d'un gros cluster", () => {
+    const cluster = Array.from({ length: 50 }, () => ({ lat: 48.85, lon: 2.35, weight: 1 }));
+    const outlier = { lat: -34.6, lon: -58.4, weight: 1 }; // Buenos Aires
+    const bounds = computeClusterBounds([...cluster, outlier])!;
+    // le cadrage doit rester centré sur Paris, pas s'étirer jusqu'en Argentine
+    expect(bounds.minLat).toBeGreaterThan(0);
+    expect(bounds.minLon).toBeGreaterThan(-50);
+  });
+});
+
+describe("generationColor", () => {
+  it("renvoie une couleur intermédiaire quand min === max", () => {
+    expect(generationColor(3, 3, 3)).toMatch(/^hsl\(120 /);
+  });
+
+  it("varie entre le bleu (ancien) et l'orange/rouge (récent)", () => {
+    const oldColor = generationColor(0, 0, 10);
+    const newColor = generationColor(10, 0, 10);
+    expect(oldColor).toMatch(/^hsl\(220 /);
+    expect(newColor).toMatch(/^hsl\(20 /);
   });
 });

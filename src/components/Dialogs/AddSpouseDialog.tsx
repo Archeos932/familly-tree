@@ -7,9 +7,11 @@ import type { TypeUnion } from "../../types/model";
 export function AddSpouseDialog({
   personId,
   onClose,
+  onCreated,
 }: {
   personId: string;
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const doc = useTreeStore((s) => s.doc);
   const addSpouse = useTreeStore((s) => s.addSpouse);
@@ -19,7 +21,13 @@ export function AddSpouseDialog({
   const [dateFin, setDateFin] = useState("");
 
   function submit() {
-    addSpouse(personId, spouse, type, dateDébut || undefined, dateFin || undefined);
+    const unionId = addSpouse(personId, spouse, type, dateDébut || undefined, dateFin || undefined);
+    // addSpouse renvoie l'id de l'UNION, pas de la personne créée : on
+    // relit l'état frais du store (plutôt que `doc`, potentiellement pas
+    // encore réconcilié dans ce rendu) pour retrouver le/la conjoint·e.
+    const newUnion = useTreeStore.getState().doc.unions[unionId];
+    const newSpouseId = newUnion?.partenaires.find((p) => p !== personId);
+    if (newSpouseId) onCreated?.(newSpouseId);
     onClose();
   }
 

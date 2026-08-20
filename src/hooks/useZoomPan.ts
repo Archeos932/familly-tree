@@ -64,9 +64,17 @@ export function useZoomPan(initial: ViewTransform = { x: 0, y: 0, scale: 1 }) {
 
   const onPointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (!dragging.current || dragging.current.pointerId !== e.pointerId) return;
-    const dx = e.clientX - dragging.current.startX;
-    const dy = e.clientY - dragging.current.startY;
-    setView((v) => ({ ...v, x: dragging.current!.origX + dx, y: dragging.current!.origY + dy }));
+    // On capture origX/origY dans des variables locales AVANT d'appeler
+    // setView : la fonction passée à setView peut être exécutée par React
+    // après ce tour d'événement (plusieurs pointermove en rafale = plusieurs
+    // mises à jour mises en file), et si un pointerup entre-temps a remis
+    // `dragging.current` à null, relire la ref DANS le callback plantait
+    // (page blanche, surtout lors d'un déplacement rapide qui génère
+    // beaucoup d'événements pointermove d'un coup).
+    const { startX, startY, origX, origY } = dragging.current;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    setView((v) => ({ ...v, x: origX + dx, y: origY + dy }));
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {

@@ -142,10 +142,15 @@ export function SidePanel({
   onClose,
   layout,
   onShowPath,
+  onReveal,
 }: {
   onClose: () => void;
   layout: LayoutResult | null;
   onShowPath: (path: KinshipPath) => void;
+  /** Recentre la vue sur le nœud dont l'id est passé (sans changer la
+   * sélection) — appelé après création d'un proche pour ne pas le perdre
+   * hors champ. */
+  onReveal: (id: string) => void;
 }) {
   const doc = useTreeStore((s) => s.doc);
   const selectedId = useTreeStore((s) => s.selectedPersonId);
@@ -340,16 +345,16 @@ export function SidePanel({
         </button>
 
         {openDialog === "parents" && (
-          <AddParentsDialog personId={person.id} onClose={() => setOpenDialog(null)} />
+          <AddParentsDialog personId={person.id} onClose={() => setOpenDialog(null)} onCreated={onReveal} />
         )}
         {openDialog === "sibling" && (
-          <AddSiblingDialog personId={person.id} onClose={() => setOpenDialog(null)} />
+          <AddSiblingDialog personId={person.id} onClose={() => setOpenDialog(null)} onCreated={onReveal} />
         )}
         {openDialog === "spouse" && (
-          <AddSpouseDialog personId={person.id} onClose={() => setOpenDialog(null)} />
+          <AddSpouseDialog personId={person.id} onClose={() => setOpenDialog(null)} onCreated={onReveal} />
         )}
         {openDialog === "child" && (
-          <AddChildDialog personId={person.id} onClose={() => setOpenDialog(null)} />
+          <AddChildDialog personId={person.id} onClose={() => setOpenDialog(null)} onCreated={onReveal} />
         )}
         {openDialog === "deletePerson" && (
           <ConfirmDialog

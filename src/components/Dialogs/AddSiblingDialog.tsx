@@ -9,9 +9,11 @@ type Mode = "memeParents" | "demiFrere" | "nouveauxParents";
 export function AddSiblingDialog({
   personId,
   onClose,
+  onCreated,
 }: {
   personId: string;
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const doc = useTreeStore((s) => s.doc);
   const person = doc.persons[personId];
@@ -31,13 +33,15 @@ export function AddSiblingDialog({
   const addSiblingNewParents = useTreeStore((s) => s.addSiblingNewParents);
 
   function submit() {
+    let newId: string | null = null;
     if (mode === "memeParents") {
-      addSiblingSameParents(personId, sibling);
+      newId = addSiblingSameParents(personId, sibling);
     } else if (mode === "demiFrere") {
-      addHalfSibling(personId, keepParentId, otherParent, sibling, type);
+      newId = addHalfSibling(personId, keepParentId, otherParent, sibling, type);
     } else {
-      addSiblingNewParents(personId, parentA, parentB, sibling, type);
+      newId = addSiblingNewParents(personId, parentA, parentB, sibling, type);
     }
+    if (newId) onCreated?.(newId);
     onClose();
   }
 

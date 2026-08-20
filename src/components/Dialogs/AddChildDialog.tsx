@@ -7,9 +7,11 @@ import type { LienFiliation } from "../../types/model";
 export function AddChildDialog({
   personId,
   onClose,
+  onCreated,
 }: {
   personId: string;
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const doc = useTreeStore((s) => s.doc);
   const addChildToUnion = useTreeStore((s) => s.addChildToUnion);
@@ -33,7 +35,8 @@ export function AddChildDialog({
     if (!targetUnion) {
       targetUnion = createSoloUnion(personId);
     }
-    addChildToUnion(targetUnion, child, lien);
+    const newId = addChildToUnion(targetUnion, child, lien);
+    onCreated?.(newId);
     onClose();
   }
 
