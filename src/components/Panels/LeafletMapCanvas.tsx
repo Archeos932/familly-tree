@@ -1,7 +1,11 @@
-import { useEffect } from "react";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { useEffect, useMemo } from "react";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import MarkerClusterGroup from "react-leaflet-cluster";
+import L from "leaflet";
 import type { LatLngBoundsExpression, LatLngTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { radiusFor } from "../../utils/geoStats";
 
 export interface MapMarkerGroup {
@@ -38,6 +42,21 @@ function FitBounds({ bounds, token }: { bounds: LatLngBoundsExpression | null; t
   return null;
 }
 
+/** `leaflet.markercluster` (utilisé par <MarkerClusterGroup>) attend des
+ * instances de `L.Marker` — un `L.CircleMarker` (qui hérite de `L.Path`,
+ * pas de `L.Marker`) casserait le regroupement. On simule donc le même
+ * rendu (pastille colorée, rayon selon l'effectif) via une icône `divIcon`
+ * plutôt qu'un vrai `CircleMarker`. */
+function placeDivIcon(color: string, count: number): L.DivIcon {
+  const size = radiusFor(count) * 2;
+  return L.divIcon({
+    className: "map-place-marker",
+    html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:50%;background:${color};opacity:0.65;border:1.5px solid ${color};"></span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
 function PlaceMarker({
   group,
   color,
@@ -49,12 +68,9 @@ function PlaceMarker({
   kindLabel: string;
   onSelectPerson: (id: string) => void;
 }) {
+  const icon = useMemo(() => placeDivIcon(color, group.personIds.length), [color, group.personIds.length]);
   return (
-    <CircleMarker
-      center={[group.lat, group.lon]}
-      radius={radiusFor(group.personIds.length)}
-      pathOptions={{ color, fillColor: color, fillOpacity: 0.55, weight: 1.5 }}
-    >
+    <Marker position={[group.lat, group.lon]} icon={icon}>
       <Popup>
         <strong>{group.place}</strong>
         <br />
@@ -72,7 +88,7 @@ function PlaceMarker({
           ))}
         </div>
       </Popup>
-    </CircleMarker>
+    </Marker>
   );
 }
 
@@ -110,12 +126,16 @@ export default function LeafletMapCanvas({
           }}
         />
       ))}
-      {birthMarkers.map((g) => (
-        <PlaceMarker key={`b-${g.place}`} group={g} color={BIRTH_COLOR} kindLabel="Naissance" onSelectPerson={onSelectPerson} />
-      ))}
-      {deathMarkers.map((g) => (
-        <PlaceMarker key={`d-${g.place}`} group={g} color={DEATH_COLOR} kindLabel="Décès" onSelectPerson={onSelectPerson} />
-      ))}
+      <MarkerClusterGroup chunkedLoading showCoverageOnHover={false} maxClusterRadius={50}>
+        {birthMarkers.map((g) => (
+          <PlaceMarker key={`b-${g.place}`} group={g} color={BIRTH_COLOR} kindLabel="Naissance" onSelectPerson={onSelectPerson} />
+        ))}
+      </MarkerClusterGroup>
+      <MarkerClusterGroup chunkedLoading showCoverageOnHover={false} maxClusterRadius={50}>
+        {deathMarkers.map((g) => (
+          <PlaceMarker key={`d-${g.place}`} group={g} color={DEATH_COLOR} kindLabel="Décès" onSelectPerson={onSelectPerson} />
+        ))}
+      </MarkerClusterGroup>
     </MapContainer>
   );
 }

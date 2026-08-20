@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageInYears, formatPartialDate, parseYear } from "./dates";
+import { ageInYears, formatPartialDate, parseYear, precisionOf } from "./dates";
 
 describe("formatPartialDate", () => {
   it("formate une date complète, un mois/année, ou une année seule", () => {
@@ -37,5 +37,24 @@ describe("ageInYears", () => {
 
   it("renvoie null quand la date de naissance est inconnue", () => {
     expect(ageInYears(undefined, "2000-05-14")).toBeNull();
+  });
+});
+
+describe("precisionOf", () => {
+  it("détecte la précision jour pour une date complète", () => {
+    expect(precisionOf("1923-05-14")).toBe("jour");
+  });
+
+  it("détecte la précision mois pour une date année-mois", () => {
+    expect(precisionOf("1923-05")).toBe("mois");
+  });
+
+  it("détecte la précision année pour une année seule", () => {
+    expect(precisionOf("1923")).toBe("année");
+  });
+
+  it("retombe sur la précision jour quand la valeur est vide", () => {
+    expect(precisionOf(undefined)).toBe("jour");
+    expect(precisionOf("")).toBe("jour");
   });
 });

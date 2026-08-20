@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Person } from "../../types/model";
 import type { NewPersonInput, PersonRef } from "../../store/treeStore";
 import { fuzzyScore } from "../../utils/fuzzy";
+import { PartialDateInput } from "./PartialDateInput";
 
 export interface PersonRefPickerProps {
   allPersons: Person[];
@@ -91,10 +92,10 @@ export function PersonRefPicker({
           </label>
           <label>
             Date de naissance
-            <input
-              type="date"
-              value={newProps.dateNaissance ?? ""}
-              onChange={(e) => onChange({ ...newProps, dateNaissance: e.target.value })}
+            <PartialDateInput
+              ariaLabel="Date de naissance"
+              value={newProps.dateNaissance}
+              onChange={(dateNaissance) => onChange({ ...newProps, dateNaissance })}
             />
           </label>
         </div>

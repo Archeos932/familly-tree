@@ -15,6 +15,18 @@ export function formatPartialDate(iso?: string): string {
   return y;
 }
 
+export type DatePrecision = "jour" | "mois" | "année";
+
+/** Déduit la précision d'une date ISO 8601 partielle de sa longueur — pas
+ * de champ de précision séparé dans le modèle de données (cf.
+ * PartialDateInput). */
+export function precisionOf(value: string | undefined): DatePrecision {
+  if (!value) return "jour";
+  if (value.length === 4) return "année";
+  if (value.length === 7) return "mois";
+  return "jour";
+}
+
 export function parseYear(iso?: string): number | null {
   if (!iso) return null;
   const y = parseInt(iso.slice(0, 4), 10);

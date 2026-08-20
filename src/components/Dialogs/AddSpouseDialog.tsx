@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Dialog } from "./Dialog";
 import { PersonRefPicker } from "./PersonRefPicker";
+import { PartialDateInput } from "./PartialDateInput";
 import { useTreeStore, type PersonRef } from "../../store/treeStore";
 import type { TypeUnion } from "../../types/model";
 
@@ -17,11 +18,11 @@ export function AddSpouseDialog({
   const addSpouse = useTreeStore((s) => s.addSpouse);
   const [spouse, setSpouse] = useState<PersonRef>({ prénom: "", nom: "" });
   const [type, setType] = useState<TypeUnion>("mariage");
-  const [dateDébut, setDateDébut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const [dateDébut, setDateDébut] = useState<string | undefined>(undefined);
+  const [dateFin, setDateFin] = useState<string | undefined>(undefined);
 
   function submit() {
-    const unionId = addSpouse(personId, spouse, type, dateDébut || undefined, dateFin || undefined);
+    const unionId = addSpouse(personId, spouse, type, dateDébut, dateFin);
     // addSpouse renvoie l'id de l'UNION, pas de la personne créée : on
     // relit l'état frais du store (plutôt que `doc`, potentiellement pas
     // encore réconcilié dans ce rendu) pour retrouver le/la conjoint·e.
@@ -51,11 +52,11 @@ export function AddSpouseDialog({
       </label>
       <label className="field-row">
         Date de début
-        <input type="date" value={dateDébut} onChange={(e) => setDateDébut(e.target.value)} />
+        <PartialDateInput ariaLabel="Date de début" value={dateDébut} onChange={setDateDébut} />
       </label>
       <label className="field-row">
         Date de fin
-        <input type="date" value={dateFin} onChange={(e) => setDateFin(e.target.value)} />
+        <PartialDateInput ariaLabel="Date de fin" value={dateFin} onChange={setDateFin} />
       </label>
       <div className="dialog-actions">
         <button className="btn" onClick={onClose}>Annuler</button>

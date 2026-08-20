@@ -670,6 +670,11 @@ button {
 .shortcut-table td:last-child {
   color: var(--text-muted);
 }
+.map-place-marker {
+  background: transparent;
+  border: none;
+}
+
 .map-fullscreen {
   position: fixed;
   inset: 0;

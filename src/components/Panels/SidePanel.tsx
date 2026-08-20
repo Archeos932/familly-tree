@@ -6,6 +6,7 @@ import { AddSpouseDialog } from "../Dialogs/AddSpouseDialog";
 import { AddChildDialog } from "../Dialogs/AddChildDialog";
 import { ConfirmDialog } from "../Dialogs/ConfirmDialog";
 import { PersonRefPicker } from "../Dialogs/PersonRefPicker";
+import { PartialDateInput } from "../Dialogs/PartialDateInput";
 import type { PersonRef, TreeDoc } from "../../store/treeStore";
 import type { LayoutResult } from "../../layout/types";
 import { fuzzyScore } from "../../utils/fuzzy";
@@ -262,10 +263,11 @@ export function SidePanel({
         </div>
         <div className="field-row">
           Date de naissance
-          <input
-            type="date"
-            value={person.dateNaissance ?? ""}
-            onChange={(e) => updatePerson(person.id, { dateNaissance: e.target.value })}
+          <PartialDateInput
+            key={`naissance-${person.id}`}
+            ariaLabel="Date de naissance"
+            value={person.dateNaissance}
+            onChange={(dateNaissance) => updatePerson(person.id, { dateNaissance })}
           />
         </div>
         <div className="field-row">
@@ -295,10 +297,11 @@ export function SidePanel({
           <>
             <div className="field-row">
               Date de décès
-              <input
-                type="date"
-                value={person.dateDécès ?? ""}
-                onChange={(e) => updatePerson(person.id, { dateDécès: e.target.value })}
+              <PartialDateInput
+                key={`deces-${person.id}`}
+                ariaLabel="Date de décès"
+                value={person.dateDécès}
+                onChange={(dateDécès) => updatePerson(person.id, { dateDécès })}
               />
             </div>
             <div className="field-row">
@@ -402,18 +405,20 @@ export function SidePanel({
         </div>
         <div className="field-row">
           Date de début
-          <input
-            type="date"
-            value={union.dateDébut ?? ""}
-            onChange={(e) => updateUnion(union.id, { dateDébut: e.target.value })}
+          <PartialDateInput
+            key={`debut-${union.id}`}
+            ariaLabel="Date de début"
+            value={union.dateDébut}
+            onChange={(dateDébut) => updateUnion(union.id, { dateDébut })}
           />
         </div>
         <div className="field-row">
           Date de fin
-          <input
-            type="date"
-            value={union.dateFin ?? ""}
-            onChange={(e) => updateUnion(union.id, { dateFin: e.target.value })}
+          <PartialDateInput
+            key={`fin-${union.id}`}
+            ariaLabel="Date de fin"
+            value={union.dateFin}
+            onChange={(dateFin) => updateUnion(union.id, { dateFin })}
           />
         </div>
         <div className="field-row">
