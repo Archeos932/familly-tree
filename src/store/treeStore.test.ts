@@ -91,3 +91,47 @@ describe("markAncestorsDeceased", () => {
     expect(useTreeStore.getState().doc.persons[papaId].vivant).toBe(true);
   });
 });
+
+describe("markBornBeforeAsDeceased", () => {
+  beforeEach(reset);
+
+  it("marque décédée toute personne vivante née avant le seuil, et renvoie le nombre concerné", () => {
+    const s = useTreeStore.getState();
+    const ancien = s.addRootPerson({ prénom: "Ancien", dateNaissance: "1900-01-01", vivant: true });
+    const récent = s.addRootPerson({ prénom: "Récent", dateNaissance: "2000-01-01", vivant: true });
+    const dejaDécédé = s.addRootPerson({ prénom: "DéjàDécédé", dateNaissance: "1850-01-01", vivant: false });
+
+    const count = s.markBornBeforeAsDeceased(1950);
+
+    expect(count).toBe(1);
+    const doc = useTreeStore.getState().doc;
+    expect(doc.persons[ancien].vivant).toBe(false);
+    expect(doc.persons[récent].vivant).toBe(true);
+    expect(doc.persons[dejaDécédé].vivant).toBe(false);
+  });
+
+  it("est annulable en une seule fois même pour plusieurs personnes", () => {
+    const s = useTreeStore.getState();
+    const a = s.addRootPerson({ prénom: "A", dateNaissance: "1900", vivant: true });
+    const b = s.addRootPerson({ prénom: "B", dateNaissance: "1910", vivant: true });
+
+    s.markBornBeforeAsDeceased(1950);
+    expect(useTreeStore.getState().doc.persons[a].vivant).toBe(false);
+    expect(useTreeStore.getState().doc.persons[b].vivant).toBe(false);
+
+    useTreeStore.getState().undo();
+    expect(useTreeStore.getState().doc.persons[a].vivant).toBe(true);
+    expect(useTreeStore.getState().doc.persons[b].vivant).toBe(true);
+  });
+
+  it("ne crée aucune entrée d'historique quand personne n'est concerné", () => {
+    const s = useTreeStore.getState();
+    s.addRootPerson({ prénom: "Jeune", dateNaissance: "2000", vivant: true });
+    const pastLength = useTreeStore.getState().past.length;
+
+    const count = s.markBornBeforeAsDeceased(1950);
+
+    expect(count).toBe(0);
+    expect(useTreeStore.getState().past.length).toBe(pastLength);
+  });
+});

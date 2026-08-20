@@ -10,6 +10,7 @@ import type {
 } from "../types/model";
 import { createEmptyGeneFile, GENE_FORMAT_VERSION } from "../types/model";
 import { newId } from "../utils/id";
+import { findLivingBornBeforeYear } from "../utils/deceasedRule";
 
 export interface TreeDoc {
   meta: GeneFile["meta"];
@@ -111,6 +112,11 @@ export interface TreeState {
   /** Marque décédé·e·s tous les ancêtres connus d'une personne (parents,
    * grands-parents… et leurs conjoint·e·s à chaque génération). */
   markAncestorsDeceased: (personId: string) => void;
+  /** Marque décédé·e·s toutes les personnes actuellement vivantes nées
+   * avant `year` (année strictement inférieure) — renvoie le nombre de
+   * personnes concernées. Un seul niveau d'annulation pour toute
+   * l'opération. */
+  markBornBeforeAsDeceased: (year: number) => number;
   setCustomField: (personId: string, champ: ChampPersonnalise) => void;
   removeCustomField: (personId: string, clé: string) => void;
 
@@ -395,6 +401,19 @@ export const useTreeStore = create<TreeState>((set, get) => ({
         if (p) p.vivant = false;
       }
     });
+  },
+
+  markBornBeforeAsDeceased: (year) => {
+    const ids = findLivingBornBeforeYear(Object.values(get().doc.persons), year);
+    if (ids.length > 0) {
+      get().mutate((draft) => {
+        for (const id of ids) {
+          const p = draft.persons[id];
+          if (p) p.vivant = false;
+        }
+      });
+    }
+    return ids.length;
   },
 
   setCustomField: (personId, champ) => {
