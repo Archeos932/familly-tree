@@ -4,6 +4,8 @@ import {
   computeClusterBounds,
   generationColor,
   groupByBirthPlace,
+  groupByDeathPlace,
+  radiusFor,
 } from "./geoStats";
 import type { TreeDoc } from "../store/treeStore";
 import type { Person, Union } from "../types/model";
@@ -56,6 +58,21 @@ describe("groupByBirthPlace", () => {
   it("ignore les personnes sans lieu de naissance renseigné", () => {
     const doc = makeDoc([p({ id: "a" }), p({ id: "b", lieuNaissance: "  " })]);
     expect(groupByBirthPlace(doc)).toEqual([]);
+  });
+});
+
+describe("groupByDeathPlace", () => {
+  it("regroupe les personnes par lieu de décès, indépendamment du lieu de naissance", () => {
+    const doc = makeDoc([
+      p({ id: "a", lieuNaissance: "Paris", lieuDécès: "Marseille" }),
+      p({ id: "b", lieuNaissance: "Lyon", lieuDécès: "Marseille" }),
+    ]);
+    expect(groupByDeathPlace(doc)).toEqual([{ place: "Marseille", personIds: ["a", "b"] }]);
+  });
+
+  it("ignore les personnes sans lieu de décès renseigné", () => {
+    const doc = makeDoc([p({ id: "a", vivant: true })]);
+    expect(groupByDeathPlace(doc)).toEqual([]);
   });
 });
 
@@ -145,5 +162,13 @@ describe("generationColor", () => {
     const newColor = generationColor(10, 0, 10);
     expect(oldColor).toMatch(/^hsl\(220 /);
     expect(newColor).toMatch(/^hsl\(20 /);
+  });
+});
+
+describe("radiusFor", () => {
+  it("croît avec l'effectif sans jamais dépasser le plafond", () => {
+    expect(radiusFor(1)).toBeLessThan(radiusFor(10));
+    expect(radiusFor(10)).toBeLessThan(radiusFor(1000));
+    expect(radiusFor(1000)).toBeLessThanOrEqual(18);
   });
 });

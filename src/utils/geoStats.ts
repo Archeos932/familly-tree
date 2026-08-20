@@ -1,18 +1,22 @@
 import type { TreeDoc } from "../store/treeStore";
 
-export interface BirthPlaceGroup {
+export interface PlaceGroup {
   place: string;
   personIds: string[];
 }
 
-/** Regroupe les personnes par lieu de naissance connu (`lieuNaissance`),
- * telles qu'elles ont été saisies — pas de normalisation orthographique :
- * "Paris" et "paris" formeraient deux groupes distincts. Ignore les
- * personnes sans lieu renseigné. */
-export function groupByBirthPlace(doc: Pick<TreeDoc, "persons">): BirthPlaceGroup[] {
+/** Groupe des personnes par une des deux valeurs de lieu du modèle
+ * (naissance ou décès), telles qu'elles ont été saisies — pas de
+ * normalisation orthographique : "Paris" et "paris" formeraient deux
+ * groupes distincts. Ignore les personnes sans lieu renseigné pour ce
+ * champ. */
+function groupByPlace(
+  doc: Pick<TreeDoc, "persons">,
+  field: "lieuNaissance" | "lieuDécès"
+): PlaceGroup[] {
   const map = new Map<string, string[]>();
   for (const p of Object.values(doc.persons)) {
-    const place = p.lieuNaissance?.trim();
+    const place = p[field]?.trim();
     if (!place) continue;
     if (!map.has(place)) map.set(place, []);
     map.get(place)!.push(p.id);
@@ -20,6 +24,16 @@ export function groupByBirthPlace(doc: Pick<TreeDoc, "persons">): BirthPlaceGrou
   return [...map.entries()]
     .map(([place, personIds]) => ({ place, personIds }))
     .sort((a, b) => b.personIds.length - a.personIds.length || a.place.localeCompare(b.place));
+}
+
+/** Regroupe les personnes par lieu de naissance connu. */
+export function groupByBirthPlace(doc: Pick<TreeDoc, "persons">): PlaceGroup[] {
+  return groupByPlace(doc, "lieuNaissance");
+}
+
+/** Regroupe les personnes par lieu de décès connu. */
+export function groupByDeathPlace(doc: Pick<TreeDoc, "persons">): PlaceGroup[] {
+  return groupByPlace(doc, "lieuDécès");
 }
 
 export interface MigrationEdge {
@@ -116,4 +130,11 @@ export function generationColor(generation: number, minGen: number, maxGen: numb
   const t = maxGen > minGen ? (generation - minGen) / (maxGen - minGen) : 0.5;
   const hue = 220 - t * 200;
   return `hsl(${hue} 70% 50%)`;
+}
+
+/** Rayon (px) d'un marqueur de carte selon l'effectif du groupe qu'il
+ * représente — croissance en racine carrée pour ne pas laisser un lieu très
+ * peuplé écraser visuellement les autres. */
+export function radiusFor(count: number): number {
+  return Math.min(18, 4 + Math.sqrt(count) * 3);
 }
